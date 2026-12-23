@@ -1,0 +1,66 @@
+import { describe, expect, it } from "vitest";
+import { buildDevPrompt } from "../src/agents/dev.js";
+import { buildQaPrompt, parseQaResponse } from "../src/agents/qa.js";
+import type { CodeArtifact, ReviewArtifact, SpecArtifact } from "../docs/office-contracts.js";
+
+const spec: SpecArtifact = {
+  id: "spec-1",
+  type: "spec",
+  title: "FizzBuzz",
+  description: "Return FizzBuzz output for 1..n.",
+  acceptanceCriteria: ["Multiples of 3 return 'Fizz'", "Multiples of 5 return 'Buzz'"],
+};
+
+describe("buildDevPrompt", () => {
+  it("includes the spec and every acceptance criterion", () => {
+    const prompt = buildDevPrompt(spec);
+    expect(prompt).toContain("FizzBuzz");
+    expect(prompt).toContain("- Multiples of 3 return 'Fizz'");
+    expect(prompt).toContain("- Multiples of 5 return 'Buzz'");
+    expect(prompt).not.toContain("QA feedback");
+  });
+
+  it("includes the previous review's feedback on a retry", () => {
+    const review: ReviewArtifact = {
+      id: "review-1",
+      type: "review",
+      specId: spec.id,
+      codeId: "code-1",
+      passed: false,
+      feedback: "15 returns 'Fizz' instead of 'FizzBuzz'",
+    };
+    const prompt = buildDevPrompt(spec, review);
+    expect(prompt).toContain("QA feedback on the previous revision:");
+    expect(prompt).toContain(review.feedback);
+  });
+
+  it("never leaks artifact IDs into the prompt", () => {
+    expect(buildDevPrompt(spec)).not.toContain(spec.id);
+  });
+});
+
+describe("buildQaPrompt", () => {
+  it("includes the code under review", () => {
+    const code: CodeArtifact = { id: "code-1", type: "code", specId: spec.id, revision: 1, code: "const x = 1;" };
+    expect(buildQaPrompt(spec, code)).toContain("const x = 1;");
+  });
+});
+
+describe("parseQaResponse", () => {
+  it("reads PASS from the first line and the rest as feedback", () => {
+    expect(parseQaResponse("PASS\nAll criteria met.")).toEqual({ passed: true, feedback: "All criteria met." });
+  });
+
+  it("reads FAIL", () => {
+    expect(parseQaResponse("FAIL\nMissing FizzBuzz case.").passed).toBe(false);
+  });
+
+  it("is case- and whitespace-tolerant", () => {
+    expect(parseQaResponse("  pass.  \n").passed).toBe(true);
+  });
+
+  it("treats anything that doesn't start with PASS as a failure", () => {
+    expect(parseQaResponse("Looks good to me, PASS").passed).toBe(false);
+    expect(parseQaResponse("").passed).toBe(false);
+  });
+});
