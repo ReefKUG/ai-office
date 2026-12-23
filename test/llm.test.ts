@@ -6,7 +6,17 @@ vi.mock("openai", () => ({ default: class {} }));
 vi.mock("@google/generative-ai", () => ({ GoogleGenerativeAI: class {} }));
 vi.mock("@mistralai/mistralai", () => ({ Mistral: class {} }));
 
-const { estimateTokens, usageOrEstimate } = await import("../src/llm.js");
+const { estimateTokens, usageOrEstimate, wasTruncated } = await import("../src/llm.js");
+
+describe("wasTruncated", () => {
+  it.each(["max_tokens", "length", "MAX_TOKENS", "model_length"])("detects cut-off reason %s", (reason) => {
+    expect(wasTruncated(reason)).toBe(true);
+  });
+
+  it.each(["end_turn", "stop", "STOP", "SAFETY", null, undefined])("treats %s as not truncated", (reason) => {
+    expect(wasTruncated(reason)).toBe(false);
+  });
+});
 
 describe("usageOrEstimate", () => {
   beforeEach(() => {
