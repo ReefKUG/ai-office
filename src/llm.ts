@@ -18,7 +18,30 @@ export interface LlmResult {
   outputTokens: number;
   costUsd: number;
   durationMs: number;
+  usageEstimated: boolean; // true when the provider didn't report tokens and we estimated them
 }
+
+// ~4 characters per token for English text and code. Rounded up so the budget errs on the safe side.
+const CHARS_PER_TOKEN = 4;
+export const estimateTokens = (text: string): number => {
+  return Math.ceil(text.length / CHARS_PER_TOKEN);
+};
+
+// Providers occasionally omit usage. Recording 0 would make the call look free and let spend slip
+// past BUDGET_CAP_USD, so missing counts are estimated from the text and the call is flagged.
+export const usageOrEstimate = (
+  reported: { input?: number | null; output?: number | null },
+  prompt: string,
+  text: string,
+): { inputTokens: number; outputTokens: number; usageEstimated: boolean } => {
+  const usageEstimated = reported.input == null || reported.output == null;
+  if (usageEstimated) console.warn("[llm] provider returned no token usage — estimating from text length");
+  return {
+    inputTokens: reported.input ?? estimateTokens(prompt),
+    outputTokens: reported.output ?? estimateTokens(text),
+    usageEstimated,
+  };
+};
 
 const costOf = (model: string, inputTokens: number, outputTokens: number) => {
   const price = PRICES[model];
@@ -52,6 +75,7 @@ export const callLlm = async (
       outputTokens: response.usage.output_tokens,
       costUsd: costOf(model, response.usage.input_tokens, response.usage.output_tokens),
       durationMs: Date.now() - start,
+      usageEstimated: false, // Anthropic always reports usage
     };
   }
 
@@ -61,16 +85,18 @@ export const callLlm = async (
       messages: [{ role: "user", content: prompt }],
     });
     const text = response.choices[0]?.message?.content ?? "";
-    const inputTokens = response.usage?.prompt_tokens ?? 0;
-    const outputTokens = response.usage?.completion_tokens ?? 0;
+    const usage = usageOrEstimate(
+      { input: response.usage?.prompt_tokens, output: response.usage?.completion_tokens },
+      prompt,
+      text,
+    );
     return {
       department,
       provider,
       model,
       text,
-      inputTokens,
-      outputTokens,
-      costUsd: costOf(model, inputTokens, outputTokens),
+      ...usage,
+      costUsd: costOf(model, usage.inputTokens, usage.outputTokens),
       durationMs: Date.now() - start,
     };
   }
@@ -78,16 +104,19 @@ export const callLlm = async (
   if (provider === "google") {
     const response = await google.getGenerativeModel({ model }).generateContent(prompt);
     const text = response.response.text();
-    const inputTokens = response.response.usageMetadata?.promptTokenCount ?? 0;
-    const outputTokens = response.response.usageMetadata?.candidatesTokenCount ?? 0;
+    const meta = response.response.usageMetadata;
+    const usage = usageOrEstimate(
+      { input: meta?.promptTokenCount, output: meta?.candidatesTokenCount },
+      prompt,
+      text,
+    );
     return {
       department,
       provider,
       model,
       text,
-      inputTokens,
-      outputTokens,
-      costUsd: costOf(model, inputTokens, outputTokens),
+      ...usage,
+      costUsd: costOf(model, usage.inputTokens, usage.outputTokens),
       durationMs: Date.now() - start,
     };
   }
@@ -98,16 +127,18 @@ export const callLlm = async (
   });
   const firstContent = response.choices?.[0]?.message?.content;
   const text = typeof firstContent === "string" ? firstContent : "";
-  const inputTokens = response.usage.promptTokens ?? 0;
-  const outputTokens = response.usage.completionTokens ?? 0;
+  const usage = usageOrEstimate(
+    { input: response.usage?.promptTokens, output: response.usage?.completionTokens },
+    prompt,
+    text,
+  );
   return {
     department,
     provider,
     model,
     text,
-    inputTokens,
-    outputTokens,
-    costUsd: costOf(model, inputTokens, outputTokens),
+    ...usage,
+    costUsd: costOf(model, usage.inputTokens, usage.outputTokens),
     durationMs: Date.now() - start,
   };
 };

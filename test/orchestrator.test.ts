@@ -51,6 +51,7 @@ const fakeResult = (department: LlmResult["department"], text: string, costUsd: 
   outputTokens: 0,
   costUsd,
   durationMs: 0,
+  usageEstimated: false,
 });
 
 // Build returns code; Review answers with the next verdict from the list (FAIL once it runs out).

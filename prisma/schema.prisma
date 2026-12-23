@@ -52,19 +52,20 @@ model Review {
 
 // One row per LLM call. A build call fills codeId, a review call fills reviewId.
 model LlmCall {
-  id           String   @id @default(cuid())
-  department   String
-  provider     String
-  model        String
-  inputTokens  Int
-  outputTokens Int
-  costUsd      Decimal  @db.Decimal(12, 6)
-  durationMs   Int
-  codeId       String?
-  code         Code?    @relation(fields: [codeId], references: [id])
-  reviewId     String?
-  review       Review?  @relation(fields: [reviewId], references: [id])
-  createdAt    DateTime @default(now())
+  id             String   @id @default(cuid())
+  department     String
+  provider       String
+  model          String
+  inputTokens    Int
+  outputTokens   Int
+  costUsd        Decimal  @db.Decimal(12, 6)
+  durationMs     Int
+  usageEstimated Boolean  @default(false) // provider omitted usage; tokens estimated from text
+  codeId         String?
+  code           Code?    @relation(fields: [codeId], references: [id])
+  reviewId       String?
+  review         Review?  @relation(fields: [reviewId], references: [id])
+  createdAt      DateTime @default(now())
 }
 
 // Orchestrator state machine. Not an artifact: it tracks where a task is in the
