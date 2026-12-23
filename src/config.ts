@@ -43,3 +43,7 @@ export const BUDGET_CAP_USD = 1.0;
 
 // Max Build <-> Review iterations before giving up on a task.
 export const MAX_REVIEW_LOOPS = 3;
+
+// Cap on output tokens for every LLM call, on every provider. Output is the expensive
+// side, and BUDGET_CAP_USD is only checked between calls — this bounds a single call.
+export const MAX_OUTPUT_TOKENS = 4096;

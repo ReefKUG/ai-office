@@ -2,7 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import OpenAI from "openai";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { Mistral } from "@mistralai/mistralai";
-import { DEPARTMENTS, PRICES, type Department } from "./config.js";
+import { DEPARTMENTS, MAX_OUTPUT_TOKENS, PRICES, type Department } from "./config.js";
 
 const anthropic = new Anthropic();
 const openai = new OpenAI();
@@ -43,6 +43,21 @@ export const usageOrEstimate = (
   };
 };
 
+// Stop reasons meaning "cut off at the output limit", across all four providers:
+// Anthropic "max_tokens", OpenAI/Mistral "length", Google "MAX_TOKENS", Mistral "model_length".
+const TRUNCATED_REASONS = new Set(["max_tokens", "length", "MAX_TOKENS", "model_length"]);
+
+export const wasTruncated = (stopReason: string | null | undefined): boolean => {
+  return stopReason != null && TRUNCATED_REASONS.has(stopReason);
+};
+
+// Truncated code is incomplete, so QA will reject it — make that visible instead of silent.
+const warnIfTruncated = (department: Department, stopReason: string | null | undefined): void => {
+  if (wasTruncated(stopReason)) {
+    console.warn(`[llm] ${department} response hit MAX_OUTPUT_TOKENS (${MAX_OUTPUT_TOKENS}) — output truncated`);
+  }
+};
+
 const costOf = (model: string, inputTokens: number, outputTokens: number) => {
   const price = PRICES[model];
   if (!price) throw new Error(`No price entry for model "${model}" in config.ts`);
@@ -59,9 +74,10 @@ export const callLlm = async (
   if (provider === "anthropic") {
     const response = await anthropic.messages.create({
       model,
-      max_tokens: 4096,
+      max_tokens: MAX_OUTPUT_TOKENS,
       messages: [{ role: "user", content: prompt }],
     });
+    warnIfTruncated(department, response.stop_reason);
     const text = response.content
       .filter((block): block is Anthropic.TextBlock => block.type === "text")
       .map((block) => block.text)
@@ -82,8 +98,10 @@ export const callLlm = async (
   if (provider === "openai") {
     const response = await openai.chat.completions.create({
       model,
+      max_completion_tokens: MAX_OUTPUT_TOKENS,
       messages: [{ role: "user", content: prompt }],
     });
+    warnIfTruncated(department, response.choices[0]?.finish_reason);
     const text = response.choices[0]?.message?.content ?? "";
     const usage = usageOrEstimate(
       { input: response.usage?.prompt_tokens, output: response.usage?.completion_tokens },
@@ -102,7 +120,10 @@ export const callLlm = async (
   }
 
   if (provider === "google") {
-    const response = await google.getGenerativeModel({ model }).generateContent(prompt);
+    const response = await google
+      .getGenerativeModel({ model, generationConfig: { maxOutputTokens: MAX_OUTPUT_TOKENS } })
+      .generateContent(prompt);
+    warnIfTruncated(department, response.response.candidates?.[0]?.finishReason);
     const text = response.response.text();
     const meta = response.response.usageMetadata;
     const usage = usageOrEstimate(
@@ -123,8 +144,10 @@ export const callLlm = async (
 
   const response = await mistral.chat.complete({
     model,
+    maxTokens: MAX_OUTPUT_TOKENS,
     messages: [{ role: "user", content: prompt }],
   });
+  warnIfTruncated(department, response.choices?.[0]?.finishReason);
   const firstContent = response.choices?.[0]?.message?.content;
   const text = typeof firstContent === "string" ? firstContent : "";
   const usage = usageOrEstimate(
