@@ -2,10 +2,17 @@ import type { CodeArtifact, ReviewArtifact, SpecArtifact } from "../../docs/offi
 
 // Pure prompt builder — the orchestrator resolves artifact IDs and passes in only
 // the objects this prompt needs, per the "reference by ID, never embed" rule.
-export const buildDevPrompt = (spec: SpecArtifact, previousReview?: ReviewArtifact): string => {
+// On a retry, `revision` is the code QA rejected plus that review — Dev fixes its own
+// code instead of rewriting from scratch (which risks breaking what already worked).
+export interface Revision {
+  code: CodeArtifact;
+  review: ReviewArtifact;
+}
+
+export const buildDevPrompt = (spec: SpecArtifact, revision?: Revision): string => {
   const criteria = spec.acceptanceCriteria.map((c) => `- ${c}`).join("\n");
 
-  if (!previousReview) {
+  if (!revision) {
     return [
       `You are the build department. Write code that satisfies this spec.`,
       `Title: ${spec.title}`,
@@ -24,9 +31,15 @@ export const buildDevPrompt = (spec: SpecArtifact, previousReview?: ReviewArtifa
     `Acceptance criteria:`,
     criteria,
     ``,
-    `QA feedback on the previous revision:`,
-    previousReview.feedback,
+    `Your previous code:`,
+    "```",
+    revision.code.code,
+    "```",
     ``,
+    `QA feedback on it:`,
+    revision.review.feedback,
+    ``,
+    `Fix what QA reported and keep everything that already works.`,
     `Respond with only the full revised code, no explanation.`,
   ].join("\n");
 };

@@ -33,13 +33,16 @@ export const startTask = async (specId: string): Promise<Task> => {
   return createTask(specId);
 };
 
-// Dev writes code for the spec, answering the last review if there is one.
+// Dev writes code for the spec. On a retry it gets the rejected code plus QA's review of it.
 const build = async (task: Task): Promise<Task> => {
   const spec = await getSpec(task.specId);
   const previousReview = task.lastReviewId ? await getReview(task.lastReviewId) : undefined;
+  const revision = previousReview
+    ? { code: await getCode(previousReview.codeId), review: previousReview }
+    : undefined;
   const loop = task.loop + 1;
 
-  const result = await callLlm("build", buildDevPrompt(spec, previousReview));
+  const result = await callLlm("build", buildDevPrompt(spec, revision));
   const code = await saveCode(toCodeArtifact(spec.id, loop, result.text, previousReview?.id));
   await saveLlmCall(result, { codeId: code.id });
   console.log(`[build] revision ${loop} — ${result.provider}/${result.model}, $${result.costUsd.toFixed(4)}`);
