@@ -20,22 +20,34 @@ describe("buildDevPrompt", () => {
     expect(prompt).not.toContain("QA feedback");
   });
 
-  it("includes the previous review's feedback on a retry", () => {
-    const review: ReviewArtifact = {
-      id: "review-1",
-      type: "review",
-      specId: spec.id,
-      codeId: "code-1",
-      passed: false,
-      feedback: "15 returns 'Fizz' instead of 'FizzBuzz'",
-    };
-    const prompt = buildDevPrompt(spec, review);
-    expect(prompt).toContain("QA feedback on the previous revision:");
+  const code: CodeArtifact = {
+    id: "code-1",
+    type: "code",
+    specId: spec.id,
+    revision: 1,
+    code: "const fizz = (n) => (n % 3 === 0 ? 'Fizz' : n);",
+  };
+  const review: ReviewArtifact = {
+    id: "review-1",
+    type: "review",
+    specId: spec.id,
+    codeId: code.id,
+    passed: false,
+    feedback: "15 returns 'Fizz' instead of 'FizzBuzz'",
+  };
+
+  it("includes the previous code and QA's feedback on it on a retry", () => {
+    const prompt = buildDevPrompt(spec, { code, review });
+    expect(prompt).toContain("Your previous code:");
+    expect(prompt).toContain(code.code);
+    expect(prompt).toContain("QA feedback on it:");
     expect(prompt).toContain(review.feedback);
   });
 
   it("never leaks artifact IDs into the prompt", () => {
     expect(buildDevPrompt(spec)).not.toContain(spec.id);
+    const retry = buildDevPrompt(spec, { code, review });
+    for (const id of [spec.id, code.id, review.id]) expect(retry).not.toContain(id);
   });
 });
 

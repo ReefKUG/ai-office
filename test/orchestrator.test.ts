@@ -103,13 +103,14 @@ describe("advanceTask", () => {
     expect(callLlm).not.toHaveBeenCalled();
   });
 
-  it("feeds review feedback back to Build and retries on FAIL", async () => {
+  it("on FAIL, retries Build with the rejected code and QA's feedback", async () => {
     mockLlm(["FAIL\nmissing case", "PASS\nfixed"], 0.01);
     const task = await runToEnd();
     expect(task.status).toBe("PASSED");
     expect(task.loop).toBe(2);
     const secondBuildPrompt = vi.mocked(callLlm).mock.calls[2][1];
     expect(secondBuildPrompt).toContain("missing case");
+    expect(secondBuildPrompt).toContain("const code = true;");
   });
 
   it(`gives up after MAX_REVIEW_LOOPS (${MAX_REVIEW_LOOPS})`, async () => {
