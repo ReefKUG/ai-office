@@ -82,7 +82,9 @@ prompt stays small: the orchestrator looks up only the pieces a department
 needs and pastes the *real text* into the prompt. The AI models never see IDs.
 
 Every LLM call is also saved as an `LlmCall` row (provider, model, tokens,
-cost, duration), linked to the Code or Review it produced.
+cost, duration), linked to the Code or Review it produced. If a provider omits
+token usage, tokens are estimated from text length (never recorded as $0) and
+the row is flagged `usageEstimated`.
 
 ## What each department actually sees
 
