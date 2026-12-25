@@ -10,6 +10,7 @@
     "db:migrate": "prisma migrate dev",
     "db:generate": "prisma generate",
     "db:studio": "prisma studio",
+    "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
   "dependencies": {

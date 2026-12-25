@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: office
+          POSTGRES_PASSWORD: office
+          POSTGRES_DB: office
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U office"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: cp .env.example .env # prisma.config.ts reads DATABASE_URL from it; no real keys needed
+      - run: pnpm db:generate
+      - run: pnpm typecheck
+      - name: Apply migrations to an empty database
+        run: pnpm exec prisma migrate deploy
+      - name: Fail if schema.prisma has changes without a migration
+        run: pnpm exec prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
+      - run: docker pull node:22-alpine
+      - run: pnpm test

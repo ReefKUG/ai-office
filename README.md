@@ -118,6 +118,15 @@ pnpm start               # terminal 3 — submit a sample task and watch it run
 Only the Build and Review providers are called so far (Anthropic and OpenAI by
 default); the department → model mapping is in `src/config.ts`.
 
+### Checks
+
+```bash
+pnpm typecheck
+pnpm test                # sandbox tests are skipped if Docker isn't running
+```
+
+GitHub Actions runs both on every PR, and checks that the migrations match the schema.
+
 ## Roadmap
 
 - [x] **Phase 0** — plain TypeScript: Spec → Build → Review loop with budget cap and cost reporting

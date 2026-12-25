@@ -17,10 +17,11 @@ describe("trimOutput", () => {
   });
 });
 
-// Real containers. Skipped where Docker or the image isn't available.
+// Real containers. Skipped where Docker or the image isn't available — except in CI, where
+// a silent skip would hide a broken sandbox.
 const ready = await assertSandboxReady().then(() => true, () => false);
 
-describe.skipIf(!ready)("runTests (Docker)", { timeout: 60_000 }, () => {
+describe.skipIf(!ready && !process.env["CI"])("runTests (Docker)", { timeout: 60_000 }, () => {
   const header = `import test from "node:test";\nimport assert from "node:assert/strict";\n`;
   const tests = `${header}import { add } from "./code.ts";\ntest("adds", () => assert.equal(add(2, 2), 4));`;
 
