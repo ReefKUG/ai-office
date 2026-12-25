@@ -45,6 +45,7 @@ const toTask = (row: TaskRow): Task => ({
   totalCostUsd: row.totalCostUsd.toNumber(),
   lastCodeId: row.lastCodeId ?? undefined,
   lastReviewId: row.lastReviewId ?? undefined,
+  prUrl: row.prUrl ?? undefined,
   error: row.error ?? undefined,
 });
 

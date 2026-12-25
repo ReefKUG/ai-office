@@ -47,7 +47,7 @@ Each task is a row in the `Task` table: `status`, `loop`, `totalCostUsd`,
 `lastCodeId`, `lastReviewId`.
 
 ```
-BUILDING ──> REVIEWING ──> PASSED
+BUILDING ──> REVIEWING ──> DELIVERING ──> PASSED
    ^             │
    └── FAIL ─────┤──> FAILED_MAX_LOOPS (loop limit hit)
                  └──> FAILED_BUDGET    (checked before every LLM call)
@@ -63,7 +63,11 @@ BUILDING ──> REVIEWING ──> PASSED
    QA approves, the tests it wrote run in Docker, and only passing tests make
    it a PASS. Then it saves the Review, then sets `PASSED`, `BUILDING` (retry) or `FAILED_MAX_LOOPS`.
 
-One call = one LLM call = one status change. Because all state is in Postgres,
+5. `DELIVERING` (only if `GITHUB_REPO` is set) → opens a PR with the code and its
+   tests, saves the link as `prUrl`, sets `PASSED`. No LLM, so it costs nothing and
+   ignores the budget cap. Without `GITHUB_REPO`, a passed review goes straight to `PASSED`.
+
+One call = one step = at most one LLM call = one status change. Because all state is in Postgres,
 a crash loses at most the step that was running; BullMQ retries the job
 (3 attempts, exponential backoff) and the task carries on from its last status.
 If all 3 fail, the reason is saved in `Task.error` and the task waits for a retry.

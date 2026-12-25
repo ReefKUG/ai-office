@@ -49,7 +49,9 @@ made visible through metrics.
 ## Phase 2 status — in progress
 - Done: `src/sandbox.ts` runs QA's tests in Docker. QA returns PASS + tests in one LLM call;
   a PASS only counts if the tests pass. Dev writes one TypeScript module, no npm packages.
-- Next: real GitHub repo (branch + PR per task), then GitHub Actions deploy to staging.
+- Done: `src/github.ts` + `src/agents/delivery.ts` open a PR per task (`DELIVERING` status, no LLM).
+- Done: CI on every PR; `Task.error` + `POST /tasks/:id/retry` for stuck tasks.
+- Left: deploy to staging — needs a hosting choice.
 
 ## Conventions
 - pnpm, TypeScript, ESM (`"type": "module"`)

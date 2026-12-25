@@ -33,7 +33,13 @@ export interface ReviewArtifact {
 export type Artifact = SpecArtifact | CodeArtifact | ReviewArtifact;
 
 // Orchestrator state — not an artifact. Tracks where a task is in the Build <-> Review loop.
-export type TaskStatus = "BUILDING" | "REVIEWING" | "PASSED" | "FAILED_MAX_LOOPS" | "FAILED_BUDGET";
+export type TaskStatus =
+  | "BUILDING"
+  | "REVIEWING"
+  | "PASSED"
+  | "FAILED_MAX_LOOPS"
+  | "FAILED_BUDGET"
+  | "DELIVERING"; // Review passed, the PR isn't open yet
 
 export interface Task {
   id: string;
@@ -43,5 +49,6 @@ export interface Task {
   totalCostUsd: number;
   lastCodeId?: string;
   lastReviewId?: string;
+  prUrl?: string; // the pull request Delivery opened
   error?: string; // set when a step failed on every attempt; the task waits for a manual retry
 }
