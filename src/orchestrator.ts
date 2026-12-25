@@ -12,8 +12,9 @@ import {
   updateTask,
 } from "./store.js";
 import { buildDevPrompt, toCodeArtifact } from "./agents/dev.js";
-import { buildQaPrompt, parseQaResponse, toReviewArtifact } from "./agents/qa.js";
-import type { Task, TaskStatus } from "../docs/office-contracts.js";
+import { buildQaPrompt, parseQaResponse, toReviewArtifact, type QaResponse } from "./agents/qa.js";
+import { assertSandboxReady, runTests } from "./sandbox.js";
+import type { ReviewArtifact, Task, TaskStatus } from "../docs/office-contracts.js";
 
 // State machine for Spec -> Build <-> Review. All state lives in the Task row, so each
 // step is independent and resumable (later: one BullMQ job per step).
@@ -55,18 +56,37 @@ const build = async (task: Task): Promise<Task> => {
   });
 };
 
-// QA checks the latest code against the spec's acceptance criteria.
+// QA's PASS only counts if its own tests pass in the sandbox. A FAIL needs no run.
+const verify = async (
+  code: string,
+  { passed, feedback, tests }: QaResponse,
+): Promise<Pick<ReviewArtifact, "passed" | "feedback" | "tests" | "testOutput">> => {
+  if (!passed) return { passed, feedback };
+  if (!tests) return { passed: false, feedback: "QA approved the code but wrote no tests to prove it." };
+
+  const run = await runTests(code, tests);
+  return {
+    passed: run.passed,
+    feedback: run.passed ? feedback : `The tests failed when run:\n${run.output}`,
+    tests,
+    testOutput: run.output,
+  };
+};
+
+// QA reads the latest code, and if it approves, its tests are run in Docker.
 const review = async (task: Task): Promise<Task> => {
   if (!task.lastCodeId) throw new Error(`Task "${task.id}" is REVIEWING but has no code`);
   const spec = await getSpec(task.specId);
   const code = await getCode(task.lastCodeId);
+  await assertSandboxReady();
 
   const result = await callLlm("review", buildQaPrompt(spec, code));
-  const { passed, feedback } = parseQaResponse(result.text);
-  const saved = await saveReview(toReviewArtifact(spec.id, code.id, passed, feedback));
+  const verdict = await verify(code.code, parseQaResponse(result.text));
+  const { passed } = verdict;
+  const saved = await saveReview(toReviewArtifact(spec.id, code.id, verdict));
   await saveLlmCall(result, { reviewId: saved.id });
   console.log(
-    `[review] revision ${task.loop} — ${result.provider}/${result.model}, $${result.costUsd.toFixed(4)} — ${passed ? "PASS" : "FAIL"}`,
+    `[review] revision ${task.loop} — ${result.provider}/${result.model}, $${result.costUsd.toFixed(4)} — ${passed ? "PASS" : "FAIL"}${verdict.tests ? " (tests run)" : ""}`,
   );
 
   const status: TaskStatus = passed ? "PASSED" : task.loop >= MAX_REVIEW_LOOPS ? "FAILED_MAX_LOOPS" : "BUILDING";

@@ -33,6 +33,8 @@ const toReview = (row: Review): ReviewArtifact => ({
   codeId: row.codeId,
   passed: row.passed,
   feedback: row.feedback,
+  tests: row.tests ?? undefined,
+  testOutput: row.testOutput ?? undefined,
 });
 
 const toTask = (row: TaskRow): Task => ({

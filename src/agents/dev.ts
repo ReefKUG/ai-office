@@ -1,4 +1,5 @@
 import type { CodeArtifact, ReviewArtifact, SpecArtifact } from "../../docs/office-contracts.js";
+import { lastCodeBlock } from "./code-block.js";
 
 // Pure prompt builder — the orchestrator resolves artifact IDs and passes in only
 // the objects this prompt needs, per the "reference by ID, never embed" rule.
@@ -8,6 +9,12 @@ export interface Revision {
   code: CodeArtifact;
   review: ReviewArtifact;
 }
+
+// The sandbox runs one file with no npm packages, so both departments agree on that shape.
+const CODE_RULES = [
+  `Write one self-contained TypeScript module (Node.js 22, ESM). No npm packages.`,
+  `Use named exports for everything the spec asks for.`,
+];
 
 export const buildDevPrompt = (spec: SpecArtifact, revision?: Revision): string => {
   const criteria = spec.acceptanceCriteria.map((c) => `- ${c}`).join("\n");
@@ -20,6 +27,7 @@ export const buildDevPrompt = (spec: SpecArtifact, revision?: Revision): string 
       `Acceptance criteria:`,
       criteria,
       ``,
+      ...CODE_RULES,
       `Respond with only the code, no explanation.`,
     ].join("\n");
   }
@@ -40,6 +48,7 @@ export const buildDevPrompt = (spec: SpecArtifact, revision?: Revision): string 
     revision.review.feedback,
     ``,
     `Fix what QA reported and keep everything that already works.`,
+    ...CODE_RULES,
     `Respond with only the full revised code, no explanation.`,
   ].join("\n");
 };
@@ -47,12 +56,12 @@ export const buildDevPrompt = (spec: SpecArtifact, revision?: Revision): string 
 export const toCodeArtifact = (
   specId: string,
   revision: number,
-  code: string,
+  text: string,
   previousReviewId?: string,
 ): Omit<CodeArtifact, "id"> => ({
   type: "code",
   specId,
   revision,
   previousReviewId,
-  code,
+  code: lastCodeBlock(text) ?? text.trim(),
 });

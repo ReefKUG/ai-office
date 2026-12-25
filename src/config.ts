@@ -50,3 +50,8 @@ export const MAX_REVIEW_LOOPS = 3;
 // Cap on output tokens for every LLM call, on every provider. Output is the expensive
 // side, and BUDGET_CAP_USD is only checked between calls — this bounds a single call.
 export const MAX_OUTPUT_TOKENS = 4096;
+
+// Docker sandbox that runs Review's tests. Needs Node 22.7+ to run TypeScript directly.
+export const SANDBOX_IMAGE = process.env["SANDBOX_IMAGE"] ?? "node:22-alpine";
+export const SANDBOX_TIMEOUT_MS = 30_000;
+export const SANDBOX_OUTPUT_CHARS = 3000;

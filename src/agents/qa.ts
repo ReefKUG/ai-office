@@ -1,4 +1,5 @@
 import type { CodeArtifact, ReviewArtifact, SpecArtifact } from "../../docs/office-contracts.js";
+import { lastCodeBlock } from "./code-block.js";
 
 // Pure prompt builder — same "resolve by ID, pass only what's needed" rule as dev.ts.
 export const buildQaPrompt = (spec: SpecArtifact, code: CodeArtifact): string => {
@@ -18,26 +19,38 @@ export const buildQaPrompt = (spec: SpecArtifact, code: CodeArtifact): string =>
     ``,
     `Reply with "PASS" or "FAIL" on the first line.`,
     `On following lines, explain briefly why, citing any unmet acceptance criteria.`,
+    `If PASS, end with one \`\`\`ts block of tests that prove it. They will be run, and the code`,
+    `only passes if they do. Rules for the tests:`,
+    `- Use only "node:test" and "node:assert/strict", and import the code from "./code.ts".`,
+    `- At least one test per acceptance criterion, named after it.`,
+    `- Work out expected values from the spec, not from what the code does.`,
+    `- Test only what the spec asks for.`,
   ].join("\n");
 };
 
-export const parseQaResponse = (text: string): { passed: boolean; feedback: string } => {
+export interface QaResponse {
+  passed: boolean; // QA's opinion — the test run has the final say
+  feedback: string;
+  tests?: string;
+}
+
+export const parseQaResponse = (text: string): QaResponse => {
   const [firstLine, ...rest] = text.trim().split("\n");
-  return {
-    passed: firstLine?.trim().toUpperCase().startsWith("PASS") ?? false,
-    feedback: rest.join("\n").trim(),
-  };
+  const body = rest.join("\n");
+  const passed = firstLine?.trim().toUpperCase().startsWith("PASS") ?? false;
+  const tests = passed ? lastCodeBlock(body) : undefined;
+  // Tests are stored on their own, so keep them out of the feedback.
+  const feedback = tests ? body.slice(0, body.lastIndexOf("```", body.indexOf(tests))) : body;
+  return { passed, feedback: feedback.trim(), tests };
 };
 
 export const toReviewArtifact = (
   specId: string,
   codeId: string,
-  passed: boolean,
-  feedback: string,
+  review: Pick<ReviewArtifact, "passed" | "feedback" | "tests" | "testOutput">,
 ): Omit<ReviewArtifact, "id"> => ({
   type: "review",
   specId,
   codeId,
-  passed,
-  feedback,
+  ...review,
 });

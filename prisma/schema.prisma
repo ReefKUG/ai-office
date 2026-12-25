@@ -37,14 +37,16 @@ model Code {
 }
 
 model Review {
-  id        String   @id @default(cuid())
-  specId    String
-  spec      Spec     @relation(fields: [specId], references: [id])
-  codeId    String
-  code      Code     @relation(fields: [codeId], references: [id])
-  passed    Boolean
-  feedback  String
-  createdAt DateTime @default(now())
+  id         String   @id @default(cuid())
+  specId     String
+  spec       Spec     @relation(fields: [specId], references: [id])
+  codeId     String
+  code       Code     @relation(fields: [codeId], references: [id])
+  passed     Boolean
+  feedback   String
+  tests      String? // tests QA wrote; null when QA rejected the code by reading it
+  testOutput String? // what the tests printed in the Docker sandbox
+  createdAt  DateTime @default(now())
 
   llmCalls LlmCall[]
   tasks    Task[]
