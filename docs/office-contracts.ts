@@ -26,6 +26,8 @@ export interface ReviewArtifact {
   codeId: string;
   passed: boolean;
   feedback: string;
+  tests?: string; // tests QA wrote for this code; missing when QA rejected it by reading
+  testOutput?: string; // what those tests printed in the sandbox
 }
 
 export type Artifact = SpecArtifact | CodeArtifact | ReviewArtifact;

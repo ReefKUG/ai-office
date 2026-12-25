@@ -103,6 +103,22 @@ worker does the slow work. `store.ts` throws `NotFoundError` for unknown IDs,
 which one error handler maps to `404`; unexpected errors return a plain `500`
 with details only in the server log.
 
+## Review proves its PASS with tests (Phase 2)
+
+Review used to only read the code, so a PASS was one model's opinion. Now the
+same LLM call also returns tests, they run in Docker, and a PASS counts only if
+they pass. On failure, Build gets the real test output as feedback.
+
+- **Review writes the tests, not Build**: Build's own tests would share its
+  blind spots. Still one LLM call per step, though a longer (pricier) reply.
+- **A FAIL runs nothing**: the code goes back to Build anyway.
+- **Exit code 0 isn't trusted alone**: `process.exit(0)` in the code, or a file
+  with no tests, also exits 0. At least one test must be reported as passed.
+- **Known limit**: QA can write a wrong test, which rejects correct code. Tests
+  are rewritten every loop, so it isn't stuck, but it costs a loop.
+- **Trade-off**: Build must now write one TypeScript module with no npm
+  packages. Multi-file projects come with real repos, later in Phase 2.
+
 ## Operational notes
 
 Provider quirks hit while wiring up all four SDKs:

@@ -9,8 +9,8 @@ The focus is **efficiency**: every LLM call records provider, model, tokens,
 cost and duration, so the cost and time of each task is visible and capped.
 
 > **Status:** Phase 1 complete (`v0.2.0`) — HTTP API, Postgres, resumable
-> task state machine and a BullMQ background worker. Next: Phase 2 — see
-> [Roadmap](#roadmap).
+> task state machine and a BullMQ background worker. Phase 2 in progress: Review's
+> tests run in Docker — see [Roadmap](#roadmap).
 
 ## Highlights
 
@@ -19,6 +19,8 @@ cost and duration, so the cost and time of each task is visible and capped.
   latency. Every call is stored in Postgres.
 - **Cross-provider review** — Review always runs on a different provider than
   Build, so the reviewer doesn't share the author's blind spots.
+- **Tested, not just reviewed** — Review writes tests for the code and they run in
+  an isolated Docker container (no network, no host access). A PASS needs them green.
 - **Budget-capped feedback loop** — Build ↔ Review repeats on FAIL, but stops
   at a per-task budget ($1, checked before every LLM call) or after 3 loops.
 - **Documents, not conversations** — departments hand off typed artifacts
@@ -53,7 +55,7 @@ flowchart LR
    saves it with a new **Task** and queues one job — just the task ID.
 2. A **worker** takes the job and calls `advanceTask`, which reads the task's
    status from Postgres and runs one step: **Build** writes code, or
-   **Review** replies PASS/FAIL against the acceptance criteria.
+   **Review** checks it against the acceptance criteria and runs tests in Docker.
 3. The new status is saved and, if the task isn't finished, the next job is
    queued. On FAIL, Build gets the review feedback and tries again — until
    PASS, the budget cap, or the loop limit.
@@ -84,6 +86,7 @@ src/
   queue.ts          Redis connection + task queue
   orchestrator.ts   state machine: advanceTask() runs one Build or Review step
   store.ts          Postgres access via Prisma, mapped to the artifact types
+  sandbox.ts        runs Review's tests in a throwaway Docker container
   llm.ts            callLlm(): one interface over Anthropic/OpenAI/Google/Mistral
   config.ts         department → provider/model map, prices, budget & loop caps
   agents/dev.ts     Build prompt builder
@@ -104,6 +107,7 @@ Requires Node.js 22+, pnpm and Docker.
 pnpm install
 cp .env.example .env     # add your API keys
 docker compose up -d     # Postgres + Redis
+docker pull node:22-alpine   # sandbox image for Review's tests
 pnpm db:migrate          # create the tables
 
 pnpm worker              # terminal 1 — runs the LLM steps
@@ -118,7 +122,7 @@ default); the department → model mapping is in `src/config.ts`.
 
 - [x] **Phase 0** — plain TypeScript: Spec → Build → Review loop with budget cap and cost reporting
 - [x] **Phase 1** — Fastify + Prisma + Postgres, orchestrator as a state machine, BullMQ jobs
-- [ ] **Phase 2** — real GitHub repos (branches, PRs), tests in Docker, GitHub Actions deploy to staging
+- [ ] **Phase 2** — ~~tests in Docker~~ (done), real GitHub repos (branches, PRs), GitHub Actions deploy to staging
 - [ ] **Phase 3** — Angular UI: office floor, task board, human approval gates, cost dashboard, model picker per department
 - [ ] **Phase 4** — Research + Architecture departments, smart model routing per task
 

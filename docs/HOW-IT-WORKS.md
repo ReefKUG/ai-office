@@ -59,8 +59,9 @@ BUILDING ──> REVIEWING ──> PASSED
 3. `BUILDING` → builds the Dev prompt, calls the build LLM (Claude), saves the
    Code, sets `REVIEWING`.
 4. `REVIEWING` → builds the QA prompt, calls the review LLM (GPT-4o — a
-   *different provider on purpose*, so QA doesn't share Dev's blind spots),
-   saves the Review, then sets `PASSED`, `BUILDING` (retry) or `FAILED_MAX_LOOPS`.
+   *different provider on purpose*, so QA doesn't share Dev's blind spots). If
+   QA approves, the tests it wrote run in Docker, and only passing tests make
+   it a PASS. Then it saves the Review, then sets `PASSED`, `BUILDING` (retry) or `FAILED_MAX_LOOPS`.
 
 One call = one LLM call = one status change. Because all state is in Postgres,
 a crash loses at most the step that was running; BullMQ retries the job
@@ -75,7 +76,7 @@ Defined in `docs/office-contracts.ts`, stored in Postgres (`prisma/schema.prisma
 2. **Code** — one attempt at the spec. Stores *which spec it's for* (`specId`)
    and, on a retry, *which review caused it* (`previousReviewId`) — IDs, not text.
 3. **Review** — QA's verdict on one piece of code: `specId`, `codeId`,
-   PASS/FAIL and why.
+   PASS/FAIL and why, plus the tests it wrote and what they printed.
 
 Why IDs instead of copying? One source of truth, traceable history, and each
 prompt stays small: the orchestrator looks up only the pieces a department
@@ -93,7 +94,15 @@ and `src/agents/qa.ts` are pure "text in, text out" prompt builders:
 
 - Dev sees: *"Write code that satisfies this spec: ... Acceptance criteria: ..."*
   (and on a retry, *"...QA feedback on the previous revision: ..."*)
-- QA sees: *"Here's a spec and some code. Reply PASS or FAIL and why."*
+- QA sees: *"Here's a spec and some code. Reply PASS or FAIL and why. If PASS, write
+  tests that prove it."*
+
+## The sandbox
+
+`src/sandbox.ts` runs QA's tests in a throwaway container: no network, no host
+folders, no API keys, read-only disk, limited memory/CPU, and a 30 second limit.
+Code goes in through stdin as `code.ts`, next to `code.test.ts`. If Docker
+is down, the step stops *before* paying for a Review and the job is retried.
 
 ## API
 
@@ -110,6 +119,7 @@ Bad body → `400`, unknown ID → `404`, anything unexpected → plain `500`
 
 ```
 docker compose up -d     # Postgres + Redis
+docker pull node:22-alpine   # first time — the sandbox image
 pnpm db:migrate          # first time / after schema changes
 pnpm worker              # terminal 1 — runs the LLM steps
 pnpm api                 # terminal 2 — http://localhost:3000

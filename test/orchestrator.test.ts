@@ -5,6 +5,7 @@ import type { CodeArtifact, ReviewArtifact, SpecArtifact, Task } from "../docs/o
 // No network, no Postgres: the LLM layer and the store are replaced by in-memory fakes.
 // (Angular analogy: providing mock services in TestBed instead of the real HttpClient.)
 vi.mock("../src/llm.js", () => ({ callLlm: vi.fn() }));
+vi.mock("../src/sandbox.js", () => ({ assertSandboxReady: vi.fn(), runTests: vi.fn() }));
 
 vi.mock("../src/store.js", () => {
   let nextId = 0;
@@ -38,8 +39,9 @@ vi.mock("../src/store.js", () => {
 });
 
 const { callLlm } = await import("../src/llm.js");
+const { assertSandboxReady, runTests } = await import("../src/sandbox.js");
 const { advanceTask, isFinal, startTask } = await import("../src/orchestrator.js");
-const { saveSpec, saveLlmCall } = await import("../src/store.js");
+const { getReview, saveSpec, saveLlmCall } = await import("../src/store.js");
 const { BUDGET_CAP_USD, DEPARTMENTS, MAX_REVIEW_LOOPS } = await import("../src/config.js");
 
 const fakeResult = (department: LlmResult["department"], text: string, costUsd: number): LlmResult => ({
@@ -64,6 +66,9 @@ const mockLlm = (verdicts: string[], costPerCall: number) => {
   );
 };
 
+const TESTS = "\n```ts\ntest();\n```";
+const PASS = `PASS\nok${TESTS}`;
+
 // Same loop the worker runs: advance one step at a time until the task is final.
 const runToEnd = async (): Promise<Task> => {
   const spec = await saveSpec({ type: "spec", title: "T", description: "D", acceptanceCriteria: ["C"] });
@@ -79,11 +84,13 @@ describe("advanceTask", () => {
   beforeEach(() => {
     vi.mocked(callLlm).mockReset();
     vi.mocked(saveLlmCall).mockClear();
+    vi.mocked(assertSandboxReady).mockReset();
+    vi.mocked(runTests).mockReset().mockResolvedValue({ passed: true, output: "# pass 1" });
     vi.spyOn(console, "log").mockImplementation(() => {});
   });
 
   it("runs exactly one step per call: BUILDING -> REVIEWING -> PASSED", async () => {
-    mockLlm(["PASS\nok"], 0.01);
+    mockLlm([PASS], 0.01);
     const spec = await saveSpec({ type: "spec", title: "T", description: "D", acceptanceCriteria: ["C"] });
     const task = await startTask(spec.id);
 
@@ -97,7 +104,7 @@ describe("advanceTask", () => {
   });
 
   it("leaves a final task unchanged and makes no LLM call", async () => {
-    mockLlm(["PASS"], 0);
+    mockLlm([PASS], 0);
     const task = await runToEnd();
     vi.mocked(callLlm).mockClear();
     expect(await advanceTask(task.id)).toEqual(task);
@@ -105,7 +112,7 @@ describe("advanceTask", () => {
   });
 
   it("on FAIL, retries Build with the rejected code and QA's feedback", async () => {
-    mockLlm(["FAIL\nmissing case", "PASS\nfixed"], 0.01);
+    mockLlm(["FAIL\nmissing case", `PASS\nfixed${TESTS}`], 0.01);
     const task = await runToEnd();
     expect(task.status).toBe("PASSED");
     expect(task.loop).toBe(2);
@@ -128,8 +135,36 @@ describe("advanceTask", () => {
     expect(callLlm).toHaveBeenCalledTimes(1); // Review never ran
   });
 
+  it("runs QA's tests against the code and stores both", async () => {
+    mockLlm([PASS], 0);
+    const task = await runToEnd();
+    expect(runTests).toHaveBeenCalledExactlyOnceWith("const code = true;", "test();");
+    expect(await getReview(task.lastReviewId!)).toMatchObject({ passed: true, tests: "test();", testOutput: "# pass 1" });
+  });
+
+  it("overrules QA's PASS when the tests fail, and sends Build their output", async () => {
+    mockLlm([PASS, PASS], 0);
+    vi.mocked(runTests).mockResolvedValueOnce({ passed: false, output: "not ok 1 - 15 is FizzBuzz" });
+    const task = await runToEnd();
+    expect(task).toMatchObject({ status: "PASSED", loop: 2 });
+    expect(vi.mocked(callLlm).mock.calls[2][1]).toContain("not ok 1 - 15 is FizzBuzz");
+  });
+
+  it("doesn't accept a PASS with no tests, and doesn't run anything for a FAIL", async () => {
+    mockLlm(["PASS\nlooks good", "FAIL\nbad", "FAIL"], 0);
+    expect((await runToEnd()).status).toBe("FAILED_MAX_LOOPS");
+    expect(runTests).not.toHaveBeenCalled();
+  });
+
+  it("doesn't pay for a Review when Docker isn't available", async () => {
+    mockLlm([PASS], 0);
+    vi.mocked(assertSandboxReady).mockRejectedValue(new Error("Docker isn't running"));
+    await expect(runToEnd()).rejects.toThrow("Docker isn't running");
+    expect(callLlm).toHaveBeenCalledTimes(1); // Build only
+  });
+
   it("records every LLM call, linked to the artifact it produced", async () => {
-    mockLlm(["PASS"], 0);
+    mockLlm([PASS], 0);
     const task = await runToEnd();
     const links = vi.mocked(saveLlmCall).mock.calls.map(([, link]) => link);
     expect(links).toEqual([{ codeId: task.lastCodeId }, { reviewId: task.lastReviewId }]);

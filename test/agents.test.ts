@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildDevPrompt } from "../src/agents/dev.js";
+import { lastCodeBlock } from "../src/agents/code-block.js";
+import { buildDevPrompt, toCodeArtifact } from "../src/agents/dev.js";
 import { buildQaPrompt, parseQaResponse } from "../src/agents/qa.js";
 import type { CodeArtifact, ReviewArtifact, SpecArtifact } from "../docs/office-contracts.js";
 
@@ -58,7 +59,43 @@ describe("buildQaPrompt", () => {
   });
 });
 
+describe("lastCodeBlock", () => {
+  it("returns the last block, without its fence", () => {
+    expect(lastCodeBlock("a\n```ts\nold\n```\nb\n```typescript\nconst x = 1;\n```\n")).toBe("const x = 1;");
+  });
+
+  it("handles a truncated reply and Windows line endings", () => {
+    expect(lastCodeBlock("```ts\nconst x = 1;")).toBe("const x = 1;");
+    expect(lastCodeBlock("```ts\r\nconst x = 1;\r\n```\r\n")).toBe("const x = 1;");
+  });
+
+  it("returns undefined when there is no fence", () => {
+    expect(lastCodeBlock("const x = `a`;")).toBeUndefined();
+  });
+});
+
+describe("toCodeArtifact", () => {
+  it("stores clean code whether or not Build used a fence", () => {
+    expect(toCodeArtifact("s", 1, "```ts\nconst x = 1;\n```").code).toBe("const x = 1;");
+    expect(toCodeArtifact("s", 1, "const x = 1;\n").code).toBe("const x = 1;");
+  });
+});
+
 describe("parseQaResponse", () => {
+  it("separates the tests from the feedback", () => {
+    expect(parseQaResponse("PASS\nAll good.\n\n```ts\ntest();\n```")).toEqual({
+      passed: true,
+      feedback: "All good.",
+      tests: "test();",
+    });
+  });
+
+  it("keeps code examples in the feedback of a FAIL", () => {
+    const { feedback, tests } = parseQaResponse("FAIL\nTry:\n```ts\nfix();\n```");
+    expect(feedback).toContain("fix();");
+    expect(tests).toBeUndefined();
+  });
+
   it("reads PASS from the first line and the rest as feedback", () => {
     expect(parseQaResponse("PASS\nAll criteria met.")).toEqual({ passed: true, feedback: "All criteria met." });
   });
