@@ -1,7 +1,8 @@
 import type { FastifyPluginAsync } from "fastify";
+import type { TaskStatus } from "../../docs/office-contracts.js";
 import { startTask } from "../orchestrator.js";
 import { enqueueAdvance } from "../queue.js";
-import { clearTaskError, getCode, getTask, NotFoundError, saveSpec } from "../store.js";
+import { clearTaskError, getCode, getTask, getTaskDetails, listTasks, NotFoundError, saveSpec } from "../store.js";
 
 // Routes stay thin: validate input, call existing store/orchestrator/queue functions, return JSON.
 
@@ -14,6 +15,25 @@ interface CreateTaskBody {
 interface TaskParams {
   id: string;
 }
+
+interface ListTasksQuery {
+  limit: number;
+  status?: TaskStatus;
+}
+
+const STATUSES: TaskStatus[] = [
+  "BUILDING", "REVIEWING", "DELIVERING", "PASSED", "FAILED_MAX_LOOPS", "FAILED_BUDGET",
+];
+
+const listTasksSchema = {
+  querystring: {
+    type: "object",
+    properties: {
+      limit: { type: "integer", minimum: 1, maximum: 200, default: 50 },
+      status: { type: "string", enum: STATUSES },
+    },
+  },
+};
 
 const createTaskSchema = {
   body: {
@@ -37,9 +57,19 @@ export const taskRoutes: FastifyPluginAsync = async (app) => {
     return reply.code(201).send(task);
   });
 
+  // Task board: newest first, optionally one status.
+  app.get<{ Querystring: ListTasksQuery }>("/tasks", { schema: listTasksSchema }, async (request) => {
+    return listTasks(request.query);
+  });
+
   // Live state: status, loop, cost so far.
   app.get<{ Params: TaskParams }>("/tasks/:id", async (request) => {
     return getTask(request.params.id);
+  });
+
+  // Everything that happened in a task: spec, all revisions, reviews with test output, LLM calls.
+  app.get<{ Params: TaskParams }>("/tasks/:id/details", async (request) => {
+    return getTaskDetails(request.params.id);
   });
 
   // Runs the step that failed again. Only for tasks that stopped with an error.

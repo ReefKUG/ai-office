@@ -134,6 +134,15 @@ they pass. On failure, Build gets the real test output as feedback.
 - **Deploy to staging waits**: it needs a hosting choice, and the worker needs
   Docker access, which many hosts don't offer.
 
+## The dashboard's API (before Phase 3)
+
+- **Types are shared**: `docs/office-contracts.ts` holds every response type, so
+  the Angular app imports the same ones.
+- **No CORS**: the API has no login and `POST /tasks` spends money, so other
+  websites must not be able to call it. In development, use Angular's dev proxy.
+- **Polling, not WebSockets**: a step takes seconds, so asking every 1-2 seconds
+  is enough and keeps the API stateless.
+
 ## Operational notes
 
 Provider quirks hit while wiring up all four SDKs:

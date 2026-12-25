@@ -76,16 +76,24 @@ More detail: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md) ·
 | Route | Does |
 |---|---|
 | `POST /tasks` | Body `{ title, description, acceptanceCriteria[] }`. Creates the task and replies `201` immediately. |
+| `GET /tasks` | Newest tasks first. Optional `?status=` and `?limit=` (default 50). |
 | `GET /tasks/:id` | Status (`BUILDING` / `REVIEWING` / `DELIVERING` / `PASSED` / `FAILED_*`), loop count, cost so far. |
+| `GET /tasks/:id/details` | Full history: spec, every revision, reviews with test output, every LLM call. |
 | `POST /tasks/:id/retry` | Runs the failed step again when the task has an `error` (`409` if it has none). |
 | `GET /tasks/:id/code` | The latest code from Build. |
+| `GET /departments` | Each department's provider, model, price, and whether it's active. |
+| `GET /stats` | Total cost, tasks by status, average cost per passed task, usage per department. |
+
+Response types are in [`docs/office-contracts.ts`](docs/office-contracts.ts).
 
 ## Project structure
 
 ```
 src/
   server.ts         Fastify app (pnpm api)
-  routes/tasks.ts   POST /tasks, GET /tasks/:id, GET /tasks/:id/code
+  routes/tasks.ts   create, list, inspect and retry tasks
+  routes/office.ts  GET /departments, GET /stats
+  stats.ts          cost and usage numbers, computed by Postgres
   worker.ts         BullMQ worker (pnpm worker): one task step per job
   queue.ts          Redis connection + task queue
   orchestrator.ts   state machine: advanceTask() runs one Build or Review step

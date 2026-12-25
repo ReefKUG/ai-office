@@ -114,9 +114,13 @@ is down, the step stops *before* paying for a Review and the job is retried.
 | Route | Does |
 |---|---|
 | `POST /tasks` `{ title, description, acceptanceCriteria[] }` | Saves the Spec, creates the Task, queues the first step. Replies `201` immediately. |
+| `GET /tasks` | The task board: newest first, optional `?status=` and `?limit=`. |
 | `GET /tasks/:id` | Live status, loop and cost so far. |
 | `POST /tasks/:id/retry` | Runs the failed step again, for a task that stopped with an `error`. |
 | `GET /tasks/:id/code` | The latest code Dev wrote. |
+| `GET /tasks/:id/details` | Everything that happened: spec, revisions, reviews, tests, LLM calls. |
+| `GET /departments` | Who works in the office: provider, model, price, active or planned. |
+| `GET /stats` | Total cost, tasks by status, usage per department. |
 
 Bad body → `400`, unknown ID → `404`, anything unexpected → plain `500`
 (details only in the server log).

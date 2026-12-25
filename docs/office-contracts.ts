@@ -52,3 +52,64 @@ export interface Task {
   prUrl?: string; // the pull request Delivery opened
   error?: string; // set when a step failed on every attempt; the task waits for a manual retry
 }
+
+// What the API returns to the dashboard. Dates are ISO strings, as they arrive in JSON.
+
+// GET /tasks — one row per task.
+export interface TaskSummary extends Task {
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LlmCallInfo {
+  id: string;
+  department: string;
+  provider: string;
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  usageEstimated: boolean;
+  costUsd: number;
+  durationMs: number;
+  codeId?: string; // set for Build calls
+  reviewId?: string; // set for Review calls
+  createdAt: string;
+}
+
+// GET /tasks/:id/details — everything that happened, oldest first.
+export interface TaskDetails {
+  task: TaskSummary;
+  spec: SpecArtifact;
+  codes: CodeArtifact[];
+  reviews: ReviewArtifact[];
+  llmCalls: LlmCallInfo[];
+}
+
+// GET /departments
+export interface DepartmentInfo {
+  department: string;
+  active: boolean; // false = planned, not built yet (or delivery without GITHUB_REPO)
+  provider?: string; // no provider/model = works without an LLM
+  model?: string;
+  pricePerMillionTokens?: { input: number; output: number };
+}
+
+// GET /stats
+export interface OfficeStats {
+  totalCostUsd: number;
+  tasksByStatus: Partial<Record<TaskStatus, number>>;
+  stuckTasks: number; // tasks with an error, waiting for a retry
+  avgCostPerPassedTaskUsd: number | null; // null until a task passes
+  avgLoopsPerPassedTask: number | null;
+  departments: {
+    department: string;
+    provider: string;
+    model: string;
+    calls: number;
+    inputTokens: number;
+    outputTokens: number;
+    costUsd: number;
+    avgDurationMs: number;
+  }[];
+}
