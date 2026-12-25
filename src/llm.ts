@@ -58,6 +58,15 @@ const warnIfTruncated = (department: Department, stopReason: string | null | und
   }
 };
 
+// Google bills thinking tokens as output but reports them apart from the answer's tokens
+// (and the SDK's types don't know the field yet), so counting only the answer undercounts cost.
+export const googleOutputTokens = (
+  meta: { candidatesTokenCount?: number; thoughtsTokenCount?: number } | undefined,
+): number | undefined => {
+  if (meta?.candidatesTokenCount == null) return undefined;
+  return meta.candidatesTokenCount + (meta.thoughtsTokenCount ?? 0);
+};
+
 const costOf = (model: string, inputTokens: number, outputTokens: number) => {
   const price = PRICES[model];
   if (!price) throw new Error(`No price entry for model "${model}" in config.ts`);
@@ -127,7 +136,7 @@ export const callLlm = async (
     const text = response.response.text();
     const meta = response.response.usageMetadata;
     const usage = usageOrEstimate(
-      { input: meta?.promptTokenCount, output: meta?.candidatesTokenCount },
+      { input: meta?.promptTokenCount, output: googleOutputTokens(meta) },
       prompt,
       text,
     );
