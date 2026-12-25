@@ -66,6 +66,7 @@ BUILDING ──> REVIEWING ──> PASSED
 One call = one LLM call = one status change. Because all state is in Postgres,
 a crash loses at most the step that was running; BullMQ retries the job
 (3 attempts, exponential backoff) and the task carries on from its last status.
+If all 3 fail, the reason is saved in `Task.error` and the task waits for a retry.
 
 ## The three kinds of tickets ("artifacts")
 
@@ -110,6 +111,7 @@ is down, the step stops *before* paying for a Review and the job is retried.
 |---|---|
 | `POST /tasks` `{ title, description, acceptanceCriteria[] }` | Saves the Spec, creates the Task, queues the first step. Replies `201` immediately. |
 | `GET /tasks/:id` | Live status, loop and cost so far. |
+| `POST /tasks/:id/retry` | Runs the failed step again, for a task that stopped with an `error`. |
 | `GET /tasks/:id/code` | The latest code Dev wrote. |
 
 Bad body → `400`, unknown ID → `404`, anything unexpected → plain `500`

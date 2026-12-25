@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync } from "fastify";
 import { startTask } from "../orchestrator.js";
 import { enqueueAdvance } from "../queue.js";
-import { getCode, getTask, NotFoundError, saveSpec } from "../store.js";
+import { clearTaskError, getCode, getTask, NotFoundError, saveSpec } from "../store.js";
 
 // Routes stay thin: validate input, call existing store/orchestrator/queue functions, return JSON.
 
@@ -40,6 +40,16 @@ export const taskRoutes: FastifyPluginAsync = async (app) => {
   // Live state: status, loop, cost so far.
   app.get<{ Params: TaskParams }>("/tasks/:id", async (request) => {
     return getTask(request.params.id);
+  });
+
+  // Runs the step that failed again. Only for tasks that stopped with an error.
+  app.post<{ Params: TaskParams }>("/tasks/:id/retry", async (request, reply) => {
+    const { id } = await getTask(request.params.id);
+    if (!(await clearTaskError(id))) {
+      return reply.code(409).send({ error: "Conflict", message: `Task "${id}" has no error to retry` });
+    }
+    await enqueueAdvance(id);
+    return reply.code(202).send(await getTask(id));
   });
 
   // The latest code Dev wrote for this task.

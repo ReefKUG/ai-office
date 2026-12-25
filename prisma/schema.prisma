@@ -91,6 +91,7 @@ model Task {
   lastCode     Code?      @relation(fields: [lastCodeId], references: [id])
   lastReviewId String?
   lastReview   Review?    @relation(fields: [lastReviewId], references: [id])
+  error        String? // why the task is stuck; cleared by a retry
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
 }
