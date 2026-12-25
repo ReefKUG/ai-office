@@ -2,6 +2,7 @@ import Fastify from "fastify";
 import { prisma } from "./db.js";
 import { closeQueue } from "./queue.js";
 import { NotFoundError } from "./store.js";
+import { officeRoutes } from "./routes/office.js";
 import { taskRoutes } from "./routes/tasks.js";
 
 // HTTP API. Only creates tasks and reads state — the worker (pnpm worker) does the LLM work.
@@ -25,6 +26,7 @@ app.setErrorHandler((error, request, reply) => {
 });
 
 app.register(taskRoutes);
+app.register(officeRoutes);
 
 // Ctrl+C: stop accepting requests, then close connections.
 process.on("SIGINT", async () => {

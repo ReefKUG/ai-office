@@ -1,7 +1,16 @@
 import { prisma } from "./db.js";
-import type { Code, Review, Spec, Task as TaskRow } from "../generated/prisma/client.js";
+import type { Code, LlmCall, Review, Spec, Task as TaskRow } from "../generated/prisma/client.js";
 import type { LlmResult } from "./llm.js";
-import type { CodeArtifact, ReviewArtifact, SpecArtifact, Task } from "../docs/office-contracts.js";
+import type {
+  CodeArtifact,
+  LlmCallInfo,
+  ReviewArtifact,
+  SpecArtifact,
+  Task,
+  TaskDetails,
+  TaskStatus,
+  TaskSummary,
+} from "../docs/office-contracts.js";
 
 // Postgres-backed artifact store. Each artifact type has its own table; the DB generates IDs.
 // Rows are mapped back to the contract types so the rest of the app never sees Prisma types.
@@ -47,6 +56,28 @@ const toTask = (row: TaskRow): Task => ({
   lastReviewId: row.lastReviewId ?? undefined,
   prUrl: row.prUrl ?? undefined,
   error: row.error ?? undefined,
+});
+
+const toSummary = (row: TaskRow & { spec: { title: string } }): TaskSummary => ({
+  ...toTask(row),
+  title: row.spec.title,
+  createdAt: row.createdAt.toISOString(),
+  updatedAt: row.updatedAt.toISOString(),
+});
+
+const toLlmCall = (row: LlmCall): LlmCallInfo => ({
+  id: row.id,
+  department: row.department,
+  provider: row.provider,
+  model: row.model,
+  inputTokens: row.inputTokens,
+  outputTokens: row.outputTokens,
+  usageEstimated: row.usageEstimated,
+  costUsd: row.costUsd.toNumber(),
+  durationMs: row.durationMs,
+  codeId: row.codeId ?? undefined,
+  reviewId: row.reviewId ?? undefined,
+  createdAt: row.createdAt.toISOString(),
 });
 
 export const saveSpec = async ({ type, ...data }: Omit<SpecArtifact, "id">): Promise<SpecArtifact> => {
@@ -113,4 +144,42 @@ export const clearTaskError = async (id: string): Promise<boolean> => {
     data: { error: null },
   });
   return count === 1;
+};
+
+// Newest first.
+export const listTasks = async (filter: { limit: number; status?: TaskStatus }): Promise<TaskSummary[]> => {
+  const rows = await prisma.task.findMany({
+    where: { status: filter.status },
+    include: { spec: { select: { title: true } } },
+    orderBy: { createdAt: "desc" },
+    take: filter.limit,
+  });
+  return rows.map(toSummary);
+};
+
+// The whole history of one task. Every task has its own spec, so the spec leads to everything.
+export const getTaskDetails = async (id: string): Promise<TaskDetails> => {
+  const oldestFirst = { orderBy: { createdAt: "asc" as const } };
+  const row = await prisma.task.findUnique({
+    where: { id },
+    include: {
+      spec: {
+        include: {
+          codes: { ...oldestFirst, include: { llmCalls: true } },
+          reviews: { ...oldestFirst, include: { llmCalls: true } },
+        },
+      },
+    },
+  });
+  if (!row) throw new NotFoundError(`No task found for id "${id}"`);
+
+  const { codes, reviews } = row.spec;
+  const calls = [...codes, ...reviews].flatMap((artifact) => artifact.llmCalls);
+  return {
+    task: toSummary(row),
+    spec: toSpec(row.spec),
+    codes: codes.map(toCode),
+    reviews: reviews.map(toReview),
+    llmCalls: calls.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()).map(toLlmCall),
+  };
 };

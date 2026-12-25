@@ -8,6 +8,8 @@ vi.mock("../src/store.js", () => ({
   clearTaskError: vi.fn(),
   getCode: vi.fn(),
   getTask: vi.fn(),
+  getTaskDetails: vi.fn(),
+  listTasks: vi.fn(),
   saveSpec: vi.fn(),
 }));
 vi.mock("../src/queue.js", () => ({ enqueueAdvance: vi.fn() }));
@@ -25,6 +27,21 @@ const task: Task = { id: "t1", specId: "s1", status: "BUILDING", loop: 0, totalC
 beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(store.getTask).mockResolvedValue(task);
+});
+
+describe("GET /tasks", () => {
+  it("returns 50 tasks by default and accepts a limit and a status", async () => {
+    vi.mocked(store.listTasks).mockResolvedValue([]);
+    await app.inject("/tasks");
+    expect(store.listTasks).toHaveBeenLastCalledWith({ limit: 50 });
+    await app.inject("/tasks?limit=5&status=PASSED");
+    expect(store.listTasks).toHaveBeenLastCalledWith({ limit: 5, status: "PASSED" });
+  });
+
+  it("rejects an unknown status or a huge limit", async () => {
+    expect((await app.inject("/tasks?status=DONE")).statusCode).toBe(400);
+    expect((await app.inject("/tasks?limit=5000")).statusCode).toBe(400);
+  });
 });
 
 describe("POST /tasks/:id/retry", () => {

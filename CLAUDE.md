@@ -19,8 +19,8 @@ made visible through metrics.
 - Phase 0 (done, `v0.1.0`): plain TypeScript script, no UI/DB. Spec → Dev agent writes code →
   QA agent checks against acceptance criteria → loop max 3 times → print total cost.
 - Phase 1 (done, `v0.2.0`): Fastify + Prisma + Postgres, orchestrator as a state machine, BullMQ jobs.
-- **Phase 2 (next):** real GitHub repo (branches, PRs), tests run in Docker, GitHub Actions deploy to staging.
-- Phase 3: Angular UI (office floor, task board, approvals, cost dashboard), user picks model per department.
+- Phase 2 (done except staging deploy): tests run in Docker, real GitHub repo (branches, PRs), CI.
+- **Phase 3 (next):** Angular UI (office floor, task board, approvals, cost dashboard), user picks model per department.
 - Phase 4: Research + Architecture departments, smart model routing per task.
 
 ## Phase 0 status — complete
@@ -51,6 +51,8 @@ made visible through metrics.
   a PASS only counts if the tests pass. Dev writes one TypeScript module, no npm packages.
 - Done: `src/github.ts` + `src/agents/delivery.ts` open a PR per task (`DELIVERING` status, no LLM).
 - Done: CI on every PR; `Task.error` + `POST /tasks/:id/retry` for stuck tasks.
+- Done: the dashboard's API (`GET /tasks`, `/tasks/:id/details`, `/departments`, `/stats`). Types in
+  `docs/office-contracts.ts`. No CORS on purpose: the Angular app goes through its dev proxy.
 - Left: deploy to staging — needs a hosting choice.
 
 ## Conventions
