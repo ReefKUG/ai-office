@@ -28,7 +28,7 @@ const main = async () => {
 
   // Poll once a second and print each status change.
   let lastStatus = task.status;
-  while (!FINAL.includes(task.status)) {
+  while (!FINAL.includes(task.status) && !task.error) {
     await new Promise((resolve) => setTimeout(resolve, 1000));
     task = (await (await fetch(`${API_URL}/tasks/${task.id}`)).json()) as Task;
     if (task.status !== lastStatus) {
@@ -36,6 +36,8 @@ const main = async () => {
       lastStatus = task.status;
     }
   }
+
+  if (task.error) throw new Error(`Task stopped at ${task.status}: ${task.error}`);
 
   const code = (await (await fetch(`${API_URL}/tasks/${task.id}/code`)).json()) as CodeArtifact;
   console.log(`\nGET /tasks/${task.id}/code → revision ${code.revision}:\n\n${code.code}`);

@@ -1,6 +1,7 @@
 import { Worker } from "bullmq";
 import { prisma } from "./db.js";
 import { advanceTask, isFinal } from "./orchestrator.js";
+import { updateTask } from "./store.js";
 import { closeQueue, connection, enqueueAdvance, QUEUE_NAME, type AdvanceJob } from "./queue.js";
 
 // Background process: takes "advance" jobs from Redis and runs one task step per job.
@@ -22,9 +23,14 @@ const worker = new Worker<AdvanceJob>(
   { connection, concurrency: 3 },
 );
 
-// After the last retry the task just stays at its last status in Postgres.
-worker.on("failed", (job, err) => {
+// After the last attempt, save why on the task: it keeps its status and waits for
+// POST /tasks/:id/retry, instead of looking like it's still running.
+worker.on("failed", async (job, err) => {
   console.error(`[worker] job ${job?.id} for task ${job?.data.taskId} failed (attempt ${job?.attemptsMade}): ${err.message}`);
+  if (!job || job.attemptsMade < (job.opts.attempts ?? 1)) return;
+  await updateTask(job.data.taskId, { error: err.message }).catch((dbError: Error) => {
+    console.error(`[worker] could not save the error: ${dbError.message}`);
+  });
 });
 
 console.log(`[worker] listening on queue "${QUEUE_NAME}"`);

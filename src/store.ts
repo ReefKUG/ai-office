@@ -45,6 +45,7 @@ const toTask = (row: TaskRow): Task => ({
   totalCostUsd: row.totalCostUsd.toNumber(),
   lastCodeId: row.lastCodeId ?? undefined,
   lastReviewId: row.lastReviewId ?? undefined,
+  error: row.error ?? undefined,
 });
 
 export const saveSpec = async ({ type, ...data }: Omit<SpecArtifact, "id">): Promise<SpecArtifact> => {
@@ -101,4 +102,14 @@ export const updateTask = async (
   data: Partial<Omit<Task, "id" | "specId">>,
 ): Promise<Task> => {
   return toTask(await prisma.task.update({ where: { id }, data }));
+};
+
+// Clears the error so the task can run again. False if there was none — checked and cleared in
+// one statement, so a double click can't start (and pay for) the same step twice.
+export const clearTaskError = async (id: string): Promise<boolean> => {
+  const { count } = await prisma.task.updateMany({
+    where: { id, error: { not: null } },
+    data: { error: null },
+  });
+  return count === 1;
 };

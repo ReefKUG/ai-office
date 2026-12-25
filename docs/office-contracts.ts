@@ -43,4 +43,5 @@ export interface Task {
   totalCostUsd: number;
   lastCodeId?: string;
   lastReviewId?: string;
+  error?: string; // set when a step failed on every attempt; the task waits for a manual retry
 }

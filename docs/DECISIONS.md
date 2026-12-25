@@ -92,8 +92,8 @@ scaling, but add moving parts with no benefit yet.
 
 BullMQ is isolated to `src/queue.ts` and `src/worker.ts`; the orchestrator
 doesn't know who calls it. Jobs retry 3 times with exponential backoff
-(proxy errors, provider timeouts); after the last failure the task simply
-stays at its last status.
+(proxy errors, provider timeouts); after the last failure the task
+keeps its status and gets an `error`, and `POST /tasks/:id/retry` runs the step again.
 
 ## Thin API (Phase 1)
 

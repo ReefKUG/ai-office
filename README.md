@@ -74,6 +74,7 @@ More detail: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md) ·
 |---|---|
 | `POST /tasks` | Body `{ title, description, acceptanceCriteria[] }`. Creates the task and replies `201` immediately. |
 | `GET /tasks/:id` | Status (`BUILDING` / `REVIEWING` / `PASSED` / `FAILED_*`), loop count, cost so far. |
+| `POST /tasks/:id/retry` | Runs the failed step again when the task has an `error` (`409` if it has none). |
 | `GET /tasks/:id/code` | The latest code from Build. |
 
 ## Project structure
