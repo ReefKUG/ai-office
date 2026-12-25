@@ -9,8 +9,8 @@ The focus is **efficiency**: every LLM call records provider, model, tokens,
 cost and duration, so the cost and time of each task is visible and capped.
 
 > **Status:** Phase 1 complete (`v0.2.0`) — HTTP API, Postgres, resumable
-> task state machine and a BullMQ background worker. Phase 2 in progress: Review's
-> tests run in Docker — see [Roadmap](#roadmap).
+> task state machine and a BullMQ background worker. Phase 2: Review's
+> tests run in Docker and approved code is delivered as PRs — see [Roadmap](#roadmap).
 
 ## Highlights
 
@@ -21,6 +21,8 @@ cost and duration, so the cost and time of each task is visible and capped.
   Build, so the reviewer doesn't share the author's blind spots.
 - **Tested, not just reviewed** — Review writes tests for the code and they run in
   an isolated Docker container (no network, no host access). A PASS needs them green.
+- **Delivered as pull requests** — approved code is opened as a PR in a repo you
+  choose, with its tests and cost. A person merges it.
 - **Budget-capped feedback loop** — Build ↔ Review repeats on FAIL, but stops
   at a per-task budget ($1, checked before every LLM call) or after 3 loops.
 - **Documents, not conversations** — departments hand off typed artifacts
@@ -58,7 +60,8 @@ flowchart LR
    **Review** checks it against the acceptance criteria and runs tests in Docker.
 3. The new status is saved and, if the task isn't finished, the next job is
    queued. On FAIL, Build gets the review feedback and tries again — until
-   PASS, the budget cap, or the loop limit.
+   PASS, the budget cap, or the loop limit. If `GITHUB_REPO` is set, **Delivery**
+   then opens a PR with the code and its tests.
 4. The client polls `GET /tasks/:id` for live status and cost, and
    `GET /tasks/:id/code` for the result.
 
@@ -73,7 +76,7 @@ More detail: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md) ·
 | Route | Does |
 |---|---|
 | `POST /tasks` | Body `{ title, description, acceptanceCriteria[] }`. Creates the task and replies `201` immediately. |
-| `GET /tasks/:id` | Status (`BUILDING` / `REVIEWING` / `PASSED` / `FAILED_*`), loop count, cost so far. |
+| `GET /tasks/:id` | Status (`BUILDING` / `REVIEWING` / `DELIVERING` / `PASSED` / `FAILED_*`), loop count, cost so far. |
 | `POST /tasks/:id/retry` | Runs the failed step again when the task has an `error` (`409` if it has none). |
 | `GET /tasks/:id/code` | The latest code from Build. |
 
@@ -87,10 +90,12 @@ src/
   queue.ts          Redis connection + task queue
   orchestrator.ts   state machine: advanceTask() runs one Build or Review step
   store.ts          Postgres access via Prisma, mapped to the artifact types
+  github.ts         opens a PR through GitHub's REST API
   sandbox.ts        runs Review's tests in a throwaway Docker container
   llm.ts            callLlm(): one interface over Anthropic/OpenAI/Google/Mistral
   config.ts         department → provider/model map, prices, budget & loop caps
   agents/dev.ts     Build prompt builder
+  agents/delivery.ts  PR content (branch, files, description), no LLM
   agents/qa.ts      Review prompt builder + PASS/FAIL parser
   main.ts           demo client: submits a sample spec and polls it
 docs/
@@ -116,6 +121,9 @@ pnpm api                 # terminal 2 — http://localhost:3000
 pnpm start               # terminal 3 — submit a sample task and watch it run
 ```
 
+To get finished code as pull requests, set `GITHUB_REPO` and `GITHUB_TOKEN` in `.env`
+(see the comments in `.env.example`). Leave them empty to skip delivery.
+
 Only the Build and Review providers are called so far (Anthropic and OpenAI by
 default); the department → model mapping is in `src/config.ts`.
 
@@ -132,7 +140,7 @@ GitHub Actions runs both on every PR, and checks that the migrations match the s
 
 - [x] **Phase 0** — plain TypeScript: Spec → Build → Review loop with budget cap and cost reporting
 - [x] **Phase 1** — Fastify + Prisma + Postgres, orchestrator as a state machine, BullMQ jobs
-- [ ] **Phase 2** — ~~tests in Docker~~ (done), real GitHub repos (branches, PRs), GitHub Actions deploy to staging
+- [ ] **Phase 2** — ~~tests in Docker~~, ~~real GitHub repos (branches, PRs)~~, ~~CI~~, deploy to staging (needs a hosting choice)
 - [ ] **Phase 3** — Angular UI: office floor, task board, human approval gates, cost dashboard, model picker per department
 - [ ] **Phase 4** — Research + Architecture departments, smart model routing per task
 

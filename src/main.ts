@@ -41,6 +41,7 @@ const main = async () => {
 
   const code = (await (await fetch(`${API_URL}/tasks/${task.id}/code`)).json()) as CodeArtifact;
   console.log(`\nGET /tasks/${task.id}/code → revision ${code.revision}:\n\n${code.code}`);
+  if (task.prUrl) console.log(`\nPull request: ${task.prUrl}`);
 };
 
 main();

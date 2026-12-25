@@ -4,6 +4,13 @@ import type { CodeArtifact, ReviewArtifact, SpecArtifact, Task } from "../docs/o
 
 // No network, no Postgres: the LLM layer and the store are replaced by in-memory fakes.
 // (Angular analogy: providing mock services in TestBed instead of the real HttpClient.)
+vi.mock("../src/github.js", () => ({ openPullRequest: vi.fn() }));
+// GITHUB_REPO is a plain constant; a getter lets each test switch delivery on or off.
+const github = vi.hoisted(() => ({ repo: "" }));
+vi.mock("../src/config.js", async (original) => {
+  const config = { ...(await original<typeof import("../src/config.js")>()) };
+  return Object.defineProperty(config, "GITHUB_REPO", { get: () => github.repo, enumerable: true });
+});
 vi.mock("../src/llm.js", () => ({ callLlm: vi.fn() }));
 vi.mock("../src/sandbox.js", () => ({ assertSandboxReady: vi.fn(), runTests: vi.fn() }));
 
@@ -39,6 +46,7 @@ vi.mock("../src/store.js", () => {
 });
 
 const { callLlm } = await import("../src/llm.js");
+const { openPullRequest } = await import("../src/github.js");
 const { assertSandboxReady, runTests } = await import("../src/sandbox.js");
 const { advanceTask, isFinal, startTask } = await import("../src/orchestrator.js");
 const { getReview, saveSpec, saveLlmCall } = await import("../src/store.js");
@@ -86,6 +94,9 @@ describe("advanceTask", () => {
     vi.mocked(saveLlmCall).mockClear();
     vi.mocked(assertSandboxReady).mockReset();
     vi.mocked(runTests).mockReset().mockResolvedValue({ passed: true, output: "# pass 1" });
+    github.repo = "";
+    vi.stubEnv("GITHUB_TOKEN", "token");
+    vi.mocked(openPullRequest).mockReset().mockResolvedValue("https://github.com/o/r/pull/1");
     vi.spyOn(console, "log").mockImplementation(() => {});
   });
 
@@ -161,6 +172,27 @@ describe("advanceTask", () => {
     vi.mocked(assertSandboxReady).mockRejectedValue(new Error("Docker isn't running"));
     await expect(runToEnd()).rejects.toThrow("Docker isn't running");
     expect(callLlm).toHaveBeenCalledTimes(1); // Build only
+  });
+
+  it("opens a PR after a PASS when a repo is set, even if the budget is used up", async () => {
+    github.repo = "o/r";
+    mockLlm([PASS], BUDGET_CAP_USD / 2);
+    const task = await runToEnd();
+    expect(task).toMatchObject({ status: "PASSED", prUrl: "https://github.com/o/r/pull/1" });
+    expect(openPullRequest).toHaveBeenCalledOnce();
+  });
+
+  it("stays at DELIVERING when the PR fails, so a retry costs no LLM call", async () => {
+    github.repo = "o/r";
+    mockLlm([PASS], 0);
+    vi.mocked(openPullRequest).mockRejectedValueOnce(new Error("GitHub is down"));
+    const spec = await saveSpec({ type: "spec", title: "T", description: "D", acceptanceCriteria: ["C"] });
+    const { id } = await startTask(spec.id);
+    await advanceTask(id);
+    expect((await advanceTask(id)).status).toBe("DELIVERING");
+    await expect(advanceTask(id)).rejects.toThrow("GitHub is down");
+    expect((await advanceTask(id)).status).toBe("PASSED");
+    expect(callLlm).toHaveBeenCalledTimes(2);
   });
 
   it("records every LLM call, linked to the artifact it produced", async () => {

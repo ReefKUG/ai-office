@@ -55,3 +55,7 @@ export const MAX_OUTPUT_TOKENS = 4096;
 export const SANDBOX_IMAGE = process.env["SANDBOX_IMAGE"] ?? "node:22-alpine";
 export const SANDBOX_TIMEOUT_MS = 30_000;
 export const SANDBOX_OUTPUT_CHARS = 3000;
+
+// Repo that finished code is delivered to, as a PR. Off unless GITHUB_REPO is set.
+export const GITHUB_REPO = process.env["GITHUB_REPO"] ?? ""; // "owner/name"
+export const GITHUB_API_URL = process.env["GITHUB_API_URL"] ?? "https://api.github.com";

@@ -119,6 +119,21 @@ they pass. On failure, Build gets the real test output as feedback.
 - **Trade-off**: Build must now write one TypeScript module with no npm
   packages. Multi-file projects come with real repos, later in Phase 2.
 
+## Delivery opens a PR, a person merges it (Phase 2)
+
+- **No LLM**: the PR's title, description and files all come from artifacts we
+  already have, so delivery is free and predictable. The `delivery` model in
+  `config.ts` isn't called.
+- **REST API instead of git**: four small calls make a commit without a clone,
+  so the worker needs no git or temp folders. `src/github.ts` is the only file
+  that knows about GitHub.
+- **Safe to retry**: the branch name comes from the task ID, and an existing PR
+  is reused, so a crash halfway never opens two.
+- **A separate repo**: point `GITHUB_REPO` at a repo for the office's output, with
+  a token limited to it, not at this one.
+- **Deploy to staging waits**: it needs a hosting choice, and the worker needs
+  Docker access, which many hosts don't offer.
+
 ## Operational notes
 
 Provider quirks hit while wiring up all four SDKs:

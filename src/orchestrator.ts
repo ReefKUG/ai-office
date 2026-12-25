@@ -1,4 +1,5 @@
-import { BUDGET_CAP_USD, MAX_REVIEW_LOOPS } from "./config.js";
+import { BUDGET_CAP_USD, GITHUB_REPO, MAX_REVIEW_LOOPS } from "./config.js";
+import { openPullRequest } from "./github.js";
 import { callLlm } from "./llm.js";
 import {
   createTask,
@@ -11,15 +12,16 @@ import {
   saveReview,
   updateTask,
 } from "./store.js";
+import { buildPullRequest } from "./agents/delivery.js";
 import { buildDevPrompt, toCodeArtifact } from "./agents/dev.js";
 import { buildQaPrompt, parseQaResponse, toReviewArtifact, type QaResponse } from "./agents/qa.js";
 import { assertSandboxReady, runTests } from "./sandbox.js";
 import type { ReviewArtifact, Task, TaskStatus } from "../docs/office-contracts.js";
 
-// State machine for Spec -> Build <-> Review. All state lives in the Task row, so each
+// State machine for Spec -> Build <-> Review -> Delivery. All state lives in the Task row, so each
 // step is independent and resumable (later: one BullMQ job per step).
 //
-//   BUILDING ──> REVIEWING ──> PASSED
+//   BUILDING ──> REVIEWING ──> DELIVERING ──> PASSED   (DELIVERING only if GITHUB_REPO is set)
 //      ^             │
 //      └── FAIL ─────┤──> FAILED_MAX_LOOPS (loop limit hit)
 //                    └──> FAILED_BUDGET    (checked before every LLM call)
@@ -89,18 +91,38 @@ const review = async (task: Task): Promise<Task> => {
     `[review] revision ${task.loop} — ${result.provider}/${result.model}, $${result.costUsd.toFixed(4)} — ${passed ? "PASS" : "FAIL"}${verdict.tests ? " (tests run)" : ""}`,
   );
 
-  const status: TaskStatus = passed ? "PASSED" : task.loop >= MAX_REVIEW_LOOPS ? "FAILED_MAX_LOOPS" : "BUILDING";
+  const nextStatus = (): TaskStatus => {
+    if (passed) return GITHUB_REPO ? "DELIVERING" : "PASSED";
+    return task.loop >= MAX_REVIEW_LOOPS ? "FAILED_MAX_LOOPS" : "BUILDING";
+  };
   return updateTask(task.id, {
-    status,
+    status: nextStatus(),
     lastReviewId: saved.id,
     totalCostUsd: task.totalCostUsd + result.costUsd,
   });
+};
+
+// Delivery opens a PR with the approved code. A person decides whether to merge it.
+const deliver = async (task: Task): Promise<Task> => {
+  if (!task.lastCodeId || !task.lastReviewId) throw new Error(`Task "${task.id}" is DELIVERING but has no reviewed code`);
+  const token = process.env["GITHUB_TOKEN"];
+  if (!GITHUB_REPO || !token) throw new Error("Set both GITHUB_REPO and GITHUB_TOKEN to deliver code");
+
+  const [spec, code, approved] = await Promise.all([
+    getSpec(task.specId),
+    getCode(task.lastCodeId),
+    getReview(task.lastReviewId),
+  ]);
+  const prUrl = await openPullRequest({ repo: GITHUB_REPO, token }, buildPullRequest(task, spec, code, approved));
+  console.log(`[delivery] ${prUrl}`);
+  return updateTask(task.id, { status: "PASSED", prUrl });
 };
 
 // Runs exactly one step and returns the task's new state. Final tasks are returned unchanged.
 export const advanceTask = async (taskId: string): Promise<Task> => {
   const task = await getTask(taskId);
   if (isFinal(task)) return task;
+  if (task.status === "DELIVERING") return deliver(task); // free, so before the budget check
 
   if (task.totalCostUsd >= BUDGET_CAP_USD) {
     console.log(`Budget cap of $${BUDGET_CAP_USD.toFixed(2)} reached — stopping.`);
