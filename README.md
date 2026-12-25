@@ -8,9 +8,9 @@ OpenAI, Google or Mistral.
 The focus is **efficiency**: every LLM call records provider, model, tokens,
 cost and duration, so the cost and time of each task is visible and capped.
 
-> **Status:** Phase 1 complete (`v0.2.0`) — HTTP API, Postgres, resumable
-> task state machine and a BullMQ background worker. Phase 2: Review's
-> tests run in Docker and approved code is delivered as PRs — see [Roadmap](#roadmap).
+> **Status:** Phase 2 complete (`v0.3.0`) — Review's tests run in Docker, approved
+> code is delivered as PRs, and the dashboard's API is ready. Next: Phase 3, the
+> Angular dashboard — see [Roadmap](#roadmap).
 
 ## Highlights
 
@@ -148,9 +148,10 @@ GitHub Actions runs both on every PR, and checks that the migrations match the s
 
 - [x] **Phase 0** — plain TypeScript: Spec → Build → Review loop with budget cap and cost reporting
 - [x] **Phase 1** — Fastify + Prisma + Postgres, orchestrator as a state machine, BullMQ jobs
-- [ ] **Phase 2** — ~~tests in Docker~~, ~~real GitHub repos (branches, PRs)~~, ~~CI~~, deploy to staging (needs a hosting choice)
+- [x] **Phase 2** — tests in Docker, real GitHub repos (branches, PRs), CI, dashboard API
 - [ ] **Phase 3** — Angular UI: office floor, task board, human approval gates, cost dashboard, model picker per department
 - [ ] **Phase 4** — Research + Architecture departments, smart model routing per task
+- [ ] **Later** — deploy to staging (needs a hosting choice; the worker needs Docker access)
 
 ## Tech stack
 

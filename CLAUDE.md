@@ -19,7 +19,7 @@ made visible through metrics.
 - Phase 0 (done, `v0.1.0`): plain TypeScript script, no UI/DB. Spec → Dev agent writes code →
   QA agent checks against acceptance criteria → loop max 3 times → print total cost.
 - Phase 1 (done, `v0.2.0`): Fastify + Prisma + Postgres, orchestrator as a state machine, BullMQ jobs.
-- Phase 2 (done except staging deploy): tests run in Docker, real GitHub repo (branches, PRs), CI.
+- Phase 2 (done, `v0.3.0`; staging deploy postponed): tests run in Docker, real GitHub repo (branches, PRs), CI.
 - **Phase 3 (next):** Angular UI (office floor, task board, approvals, cost dashboard), user picks model per department.
 - Phase 4: Research + Architecture departments, smart model routing per task.
 
@@ -46,14 +46,14 @@ made visible through metrics.
   Routes stay thin. `src/main.ts` is a demo client for the API.
 - How it all fits: `docs/HOW-IT-WORKS.md`.
 
-## Phase 2 status — in progress
+## Phase 2 status — complete
 - Done: `src/sandbox.ts` runs QA's tests in Docker. QA returns PASS + tests in one LLM call;
   a PASS only counts if the tests pass. Dev writes one TypeScript module, no npm packages.
 - Done: `src/github.ts` + `src/agents/delivery.ts` open a PR per task (`DELIVERING` status, no LLM).
 - Done: CI on every PR; `Task.error` + `POST /tasks/:id/retry` for stuck tasks.
 - Done: the dashboard's API (`GET /tasks`, `/tasks/:id/details`, `/departments`, `/stats`). Types in
   `docs/office-contracts.ts`. No CORS on purpose: the Angular app goes through its dev proxy.
-- Left: deploy to staging — needs a hosting choice.
+- Postponed: deploy to staging — needs a hosting choice, and the worker needs Docker access.
 
 ## Conventions
 - pnpm, TypeScript, ESM (`"type": "module"`)
