@@ -6,7 +6,7 @@ vi.mock("openai", () => ({ default: class {} }));
 vi.mock("@google/generative-ai", () => ({ GoogleGenerativeAI: class {} }));
 vi.mock("@mistralai/mistralai", () => ({ Mistral: class {} }));
 
-const { estimateTokens, usageOrEstimate, wasTruncated } = await import("../src/llm.js");
+const { estimateTokens, googleOutputTokens, usageOrEstimate, wasTruncated } = await import("../src/llm.js");
 
 describe("wasTruncated", () => {
   it.each(["max_tokens", "length", "MAX_TOKENS", "model_length"])("detects cut-off reason %s", (reason) => {
@@ -52,5 +52,17 @@ describe("estimateTokens", () => {
   it("rounds up so the budget errs on the safe side", () => {
     expect(estimateTokens("abcde")).toBe(2); // 5 chars / 4 = 1.25 -> 2
     expect(estimateTokens("")).toBe(0);
+  });
+});
+
+describe("googleOutputTokens", () => {
+  it("adds thinking tokens, which are billed as output", () => {
+    expect(googleOutputTokens({ candidatesTokenCount: 50, thoughtsTokenCount: 200 })).toBe(250);
+    expect(googleOutputTokens({ candidatesTokenCount: 50 })).toBe(50);
+  });
+
+  it("stays undefined when usage is missing, so it gets estimated", () => {
+    expect(googleOutputTokens(undefined)).toBeUndefined();
+    expect(googleOutputTokens({})).toBeUndefined();
   });
 });

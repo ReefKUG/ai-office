@@ -25,17 +25,20 @@ export const DEPARTMENTS: Record<Department, ModelConfig> = {
   delivery: { provider: "mistral", model: "mistral-small-latest" },
 };
 
-// $ per 1M tokens. Anthropic prices confirmed current as of 2026-06-24.
-// OpenAI/Google/Mistral prices are best-effort placeholders — verify against each
-// provider's pricing page before this drives real budget decisions.
+// $ per 1M tokens, standard tier. Checked against each provider's own pricing page on 2026-12-25:
+//   https://platform.claude.com/docs/en/about-claude/pricing (Sonnet 5, Opus 5)
+//   https://developers.openai.com/api/docs/pricing
+//   https://aistudio.google.com/docs/pricing
+//   https://docs.mistral.ai/inference/pricing
 export const PRICES: Record<string, { input: number; output: number }> = {
   "claude-opus-5": { input: 5.0, output: 25.0 },
   "claude-sonnet-5": { input: 2.0, output: 10.0 },
   "claude-haiku-4-5": { input: 1.0, output: 5.0 },
   "gpt-4o": { input: 2.5, output: 10.0 },
   "gpt-4o-mini": { input: 0.15, output: 0.6 },
-  "gemini-3.6-flash": { input: 0.1, output: 0.4 }, // placeholder — verify pricing; free-tier quota unlike gemini-3.1-pro
-  "mistral-small-latest": { input: 0.2, output: 0.6 }, // placeholder — verify pricing; large-latest not on current subscription tier
+  // Promo price is 0.75 / 3.75 until 2026-12-31; this is the price from 2027-01-01.
+  "gemini-3.6-flash": { input: 1.5, output: 7.5 },
+  "mistral-small-latest": { input: 0.15, output: 0.6 }, // "latest" is an alias (Mistral Small 4 today) — recheck if it moves
 };
 
 // Stop the Build <-> Review loop once total spend on a task crosses this.

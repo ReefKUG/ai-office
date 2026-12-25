@@ -15,10 +15,8 @@ the two don't share the same blind spots.
 | Review | OpenAI | `gpt-4o` | Different provider than Build on purpose — catches mistakes Build's own provider would be blind to. |
 | Delivery | Mistral | `mistral-small-latest` | Delivery/infra tasks are more templated and lower-stakes than Build or Architecture, so a cheaper model is enough. |
 
-Prices for all four providers live in `PRICES` in `src/config.ts`. Anthropic
-prices are confirmed; OpenAI/Google/Mistral entries are best-effort
-placeholders and should be checked against each provider's pricing page
-before they're used to drive real budget decisions.
+Prices for all four providers live in `PRICES` in `src/config.ts`, checked
+against each provider's pricing page on 2026-12-25.
 
 ## 2026-09-14 — Session summary
 
