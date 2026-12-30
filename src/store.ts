@@ -1,10 +1,16 @@
 import { prisma } from "./db.js";
-import type { Code, LlmCall, Review, Spec, Task as TaskRow } from "../generated/prisma/client.js";
+import type { Code, Design, LlmCall, Prisma, Research, Review, Spec, Task as TaskRow } from "../generated/prisma/client.js";
 import type { LlmResult } from "./llm.js";
 import type {
   CodeArtifact,
+  CodeFile,
+  DesignArtifact,
+  DesignFile,
+  Idea,
   LlmCallInfo,
+  ResearchArtifact,
   ReviewArtifact,
+  Source,
   SpecArtifact,
   Task,
   TaskDetails,
@@ -18,12 +24,35 @@ import type {
 // Thrown by get* when an ID doesn't exist — the API maps it to a 404.
 export class NotFoundError extends Error {}
 
+// Lists of small objects are JSON columns. Only this app writes them, already validated, so
+// reading them back is a cast.
+const json = (value: unknown) => value as Prisma.InputJsonValue;
+
+const toResearch = (row: Research): ResearchArtifact => ({
+  id: row.id,
+  type: "research",
+  goal: row.goal,
+  ideas: row.ideas as unknown as Idea[],
+  sources: row.sources as unknown as Source[],
+  searchHtml: row.searchHtml ?? undefined,
+});
+
+const toDesign = (row: Design): DesignArtifact => ({
+  id: row.id,
+  type: "design",
+  specId: row.specId,
+  summary: row.summary,
+  files: row.files as unknown as DesignFile[],
+  decisions: row.decisions,
+});
+
 const toSpec = (row: Spec): SpecArtifact => ({
   id: row.id,
   type: "spec",
   title: row.title,
   description: row.description,
   acceptanceCriteria: row.acceptanceCriteria,
+  kind: row.kind,
 });
 
 const toCode = (row: Code): CodeArtifact => ({
@@ -32,7 +61,7 @@ const toCode = (row: Code): CodeArtifact => ({
   specId: row.specId,
   revision: row.revision,
   previousReviewId: row.previousReviewId ?? undefined,
-  code: row.code,
+  files: row.files as unknown as CodeFile[],
 });
 
 const toReview = (row: Review): ReviewArtifact => ({
@@ -48,7 +77,12 @@ const toReview = (row: Review): ReviewArtifact => ({
 
 const toTask = (row: TaskRow): Task => ({
   id: row.id,
-  specId: row.specId,
+  goal: row.goal ?? undefined,
+  researchId: row.researchId ?? undefined,
+  ideaIndex: row.ideaIndex ?? undefined,
+  specId: row.specId ?? undefined,
+  specNote: row.specNote ?? undefined,
+  designId: row.designId ?? undefined,
   status: row.status,
   loop: row.loop,
   totalCostUsd: row.totalCostUsd.toNumber(),
@@ -58,9 +92,10 @@ const toTask = (row: TaskRow): Task => ({
   error: row.error ?? undefined,
 });
 
-const toSummary = (row: TaskRow & { spec: { title: string } }): TaskSummary => ({
+// The best name so far: the spec's title, or the customer's own words until there is one.
+const toSummary = (row: TaskRow & { spec: { title: string } | null }): TaskSummary => ({
   ...toTask(row),
-  title: row.spec.title,
+  title: row.spec?.title ?? row.goal ?? "Untitled",
   createdAt: row.createdAt.toISOString(),
   updatedAt: row.updatedAt.toISOString(),
 });
@@ -80,6 +115,28 @@ const toLlmCall = (row: LlmCall): LlmCallInfo => ({
   createdAt: row.createdAt.toISOString(),
 });
 
+export const saveResearch = async ({ type, ...data }: Omit<ResearchArtifact, "id">): Promise<ResearchArtifact> => {
+  return toResearch(
+    await prisma.research.create({ data: { ...data, ideas: json(data.ideas), sources: json(data.sources) } }),
+  );
+};
+
+export const getResearch = async (id: string): Promise<ResearchArtifact> => {
+  const row = await prisma.research.findUnique({ where: { id } });
+  if (!row) throw new NotFoundError(`No research found for id "${id}"`);
+  return toResearch(row);
+};
+
+export const saveDesign = async ({ type, ...data }: Omit<DesignArtifact, "id">): Promise<DesignArtifact> => {
+  return toDesign(await prisma.design.create({ data: { ...data, files: json(data.files) } }));
+};
+
+export const getDesign = async (id: string): Promise<DesignArtifact> => {
+  const row = await prisma.design.findUnique({ where: { id } });
+  if (!row) throw new NotFoundError(`No design found for id "${id}"`);
+  return toDesign(row);
+};
+
 export const saveSpec = async ({ type, ...data }: Omit<SpecArtifact, "id">): Promise<SpecArtifact> => {
   return toSpec(await prisma.spec.create({ data }));
 };
@@ -91,7 +148,7 @@ export const getSpec = async (id: string): Promise<SpecArtifact> => {
 };
 
 export const saveCode = async ({ type, ...data }: Omit<CodeArtifact, "id">): Promise<CodeArtifact> => {
-  return toCode(await prisma.code.create({ data }));
+  return toCode(await prisma.code.create({ data: { ...data, files: json(data.files) } }));
 };
 
 export const getCode = async (id: string): Promise<CodeArtifact> => {
@@ -110,17 +167,17 @@ export const getReview = async (id: string): Promise<ReviewArtifact> => {
   return toReview(row);
 };
 
-// Records one LLM call's metrics, linked to the artifact it produced (Dev → code, QA → review).
+// Records one LLM call's metrics, linked to its task and to the code or review it produced.
 export const saveLlmCall = async (
-  { text, ...metrics }: LlmResult,
-  link: { codeId: string } | { reviewId: string },
+  { text, search, ...metrics }: LlmResult,
+  link: { taskId: string; codeId?: string; reviewId?: string },
 ): Promise<void> => {
   await prisma.llmCall.create({ data: { ...metrics, ...link } });
 };
 
-// Task state. A new task starts at BUILDING with loop 0 and $0 spent (DB defaults).
-export const createTask = async (specId: string): Promise<Task> => {
-  return toTask(await prisma.task.create({ data: { specId } }));
+// Task state. A new task has loop 0 and $0 spent (DB defaults).
+export const createTask = async (data: Pick<Task, "status" | "goal" | "specId">): Promise<Task> => {
+  return toTask(await prisma.task.create({ data }));
 };
 
 export const getTask = async (id: string): Promise<Task> => {
@@ -131,9 +188,20 @@ export const getTask = async (id: string): Promise<Task> => {
 
 export const updateTask = async (
   id: string,
-  data: Partial<Omit<Task, "id" | "specId">>,
+  data: Partial<Omit<Task, "id">>,
 ): Promise<Task> => {
   return toTask(await prisma.task.update({ where: { id }, data }));
+};
+
+// A person's answer, applied only if the task is still waiting for it. Checked and changed in one
+// statement, so a double click can't start the next step twice.
+export const answerTask = async (
+  id: string,
+  waitingAt: TaskStatus,
+  data: Partial<Pick<Task, "status" | "ideaIndex">> & { specNote?: string | null },
+): Promise<boolean> => {
+  const { count } = await prisma.task.updateMany({ where: { id, status: waitingAt }, data });
+  return count === 1;
 };
 
 // Clears the error so the task can run again. False if there was none — checked and cleared in
@@ -157,29 +225,27 @@ export const listTasks = async (filter: { limit: number; status?: TaskStatus }):
   return rows.map(toSummary);
 };
 
-// The whole history of one task. Every task has its own spec, so the spec leads to everything.
+// The whole history of one task: its current spec, and everything made from it.
 export const getTaskDetails = async (id: string): Promise<TaskDetails> => {
   const oldestFirst = { orderBy: { createdAt: "asc" as const } };
   const row = await prisma.task.findUnique({
     where: { id },
     include: {
-      spec: {
-        include: {
-          codes: { ...oldestFirst, include: { llmCalls: true } },
-          reviews: { ...oldestFirst, include: { llmCalls: true } },
-        },
-      },
+      research: true,
+      design: true,
+      llmCalls: oldestFirst,
+      spec: { include: { codes: oldestFirst, reviews: oldestFirst } },
     },
   });
   if (!row) throw new NotFoundError(`No task found for id "${id}"`);
 
-  const { codes, reviews } = row.spec;
-  const calls = [...codes, ...reviews].flatMap((artifact) => artifact.llmCalls);
   return {
     task: toSummary(row),
-    spec: toSpec(row.spec),
-    codes: codes.map(toCode),
-    reviews: reviews.map(toReview),
-    llmCalls: calls.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()).map(toLlmCall),
+    research: row.research ? toResearch(row.research) : undefined,
+    spec: row.spec ? toSpec(row.spec) : undefined,
+    design: row.design ? toDesign(row.design) : undefined,
+    codes: (row.spec?.codes ?? []).map(toCode),
+    reviews: (row.spec?.reviews ?? []).map(toReview),
+    llmCalls: row.llmCalls.map(toLlmCall),
   };
 };

@@ -1,6 +1,6 @@
 import { Worker } from "bullmq";
 import { prisma } from "./db.js";
-import { advanceTask, isFinal } from "./orchestrator.js";
+import { advanceTask, isFinal, isWaiting } from "./orchestrator.js";
 import { updateTask } from "./store.js";
 import { closeQueue, connection, enqueueAdvance, QUEUE_NAME, type AdvanceJob } from "./queue.js";
 
@@ -16,6 +16,10 @@ const worker = new Worker<AdvanceJob>(
 
     if (isFinal(task)) {
       console.log(`[worker] task ${task.id} finished after ${task.loop} loop(s)`);
+      return;
+    }
+    if (isWaiting(task)) {
+      console.log(`[worker] task ${task.id} waits for a person`);
       return;
     }
     await enqueueAdvance(task.id);

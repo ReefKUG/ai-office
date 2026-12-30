@@ -1,0 +1,25 @@
+h3 { font-size: 15px; margin-bottom: 6px; }
+.status { color: var(--tone); font-weight: 600; }
+.ask { display: grid; gap: 10px; justify-items: start; }
+.ask:not(.alert) { background: var(--raised); border-radius: 6px; padding: 14px; }
+.ask label { display: grid; gap: 5px; width: 100%; font-weight: 600; }
+textarea { width: 100%; background: var(--night); border: 1px solid var(--line-strong); border-radius: 6px; padding: 9px 11px 7px; font-weight: 400; resize: vertical; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.ideas { display: grid; gap: 12px; }
+.ideas li { background: var(--raised); border-radius: 6px; padding: 14px; display: grid; gap: 4px; }
+.ideas b { font-size: 17px; }
+.ideas button { justify-self: start; margin-top: 6px; }
+.budget, .step { display: flex; justify-content: space-between; gap: 12px; }
+.meter { height: 6px; border-radius: 3px; background: var(--night); overflow: hidden; margin-top: 4px; }
+.meter div { height: 100%; min-width: 3px; background: var(--lamp); }
+.criteria { list-style: disc; padding-inline-start: 20px; margin-top: 6px; color: var(--dim); }
+.plan { margin-top: 8px; display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; font-size: 14px; }
+.plan dd { color: var(--dim); }
+.search { width: 100%; height: 64px; border: 0; margin-top: 8px; background: #fff; border-radius: 6px; }
+.history li { border-top: 1px solid var(--line); padding: 10px 0 8px; }
+.history b { color: var(--tone); }
+.step .num { font-size: 13px; white-space: nowrap; }
+.feedback { white-space: pre-line; overflow-wrap: anywhere; }
+summary { cursor: pointer; color: var(--dim); margin-top: 4px; }
+summary:hover { color: var(--ink); }
+pre { margin: 6px 0 4px; padding: 12px; background: var(--night); border-radius: 6px; font: 12.5px/1.5 var(--mono); overflow: auto; max-height: 360px; }

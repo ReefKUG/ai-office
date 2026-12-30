@@ -20,9 +20,13 @@ export class App {
     const stats = this.store.stats();
     if (!stats) return [];
     const by = stats.tasksByStatus;
-    const open = (by.BUILDING ?? 0) + (by.REVIEWING ?? 0) + (by.DELIVERING ?? 0) - stats.stuckTasks;
+    const waiting = (by.CHOOSING_IDEA ?? 0) + (by.APPROVING_SPEC ?? 0);
+    const open =
+      (by.RESEARCHING ?? 0) + (by.SPECIFYING ?? 0) + (by.DESIGNING ?? 0) +
+      (by.BUILDING ?? 0) + (by.REVIEWING ?? 0) + (by.DELIVERING ?? 0) - stats.stuckTasks;
     return [
       { label: 'In progress', value: `${Math.max(0, open)}` },
+      ...(waiting ? [{ label: 'Waiting for you', value: `${waiting}`, waits: true }] : []),
       { label: 'Approved', value: `${by.PASSED ?? 0}` },
       ...(stats.stuckTasks ? [{ label: 'Stuck', value: `${stats.stuckTasks}`, alert: true }] : []),
       { label: 'Per approved task', value: stats.avgCostPerPassedTaskUsd === null ? 'none yet' : usd(stats.avgCostPerPassedTaskUsd) },

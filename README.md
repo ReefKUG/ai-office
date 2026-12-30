@@ -2,18 +2,21 @@
 
 A multi-agent LLM system that runs like a software-development office: each
 **department** (Research → Product → Architecture → Build → Review → Delivery)
-is an LLM agent, and each can run on a **different provider** — Anthropic,
+has its own job, and each can run on a **different provider** — Anthropic,
 OpenAI, Google or Mistral.
 
 The focus is **efficiency**: every LLM call records provider, model, tokens,
 cost and duration, so the cost and time of each task is visible and capped.
 
 > **Status:** Phase 2 complete (`v0.3.0`) — Review's tests run in Docker, approved
-> code is delivered as PRs, and the dashboard's API is ready. Phase 3 is in progress: the
-> office floor and task board work — see [Roadmap](#roadmap).
+> code is delivered as PRs, and the dashboard's API is ready. Phase 3 is in progress: you
+> say what you want, approve the plan on the office floor, and open the finished web app — see [Roadmap](#roadmap).
 
 ## Highlights
 
+- **From a sentence to an app** — Research searches the web and suggests three ideas, Product
+  writes the spec, Architecture plans the files, Build writes them. You pick the idea and approve
+  the spec; nothing is built before that.
 - **Provider-agnostic LLM layer** — `callLlm(department, prompt)` wraps four
   SDKs behind one interface and returns text, token counts, USD cost and
   latency. Every call is stored in Postgres.
@@ -53,8 +56,10 @@ flowchart LR
     C -->|GET /tasks/:id| A
 ```
 
-1. A client posts a **Spec** (title, description, acceptance criteria). The API
-   saves it with a new **Task** and queues one job — just the task ID.
+1. A client posts a **goal** in plain words. The API saves a new **Task** and queues one
+   job — just the task ID. **Research** suggests ideas and the task waits until a person picks
+   one; **Product** writes the **Spec** and it waits again for approval; **Architecture** plans
+   the files. (A finished spec for one small module can be posted instead, and goes straight to Build.)
 2. A **worker** takes the job and calls `advanceTask`, which reads the task's
    status from Postgres and runs one step: **Build** writes code, or
    **Review** checks it against the acceptance criteria and runs tests in Docker.
@@ -89,10 +94,13 @@ calls no models.
 
 | Route | Does |
 |---|---|
-| `POST /tasks` | Body `{ title, description, acceptanceCriteria[] }`. Creates the task and replies `201` immediately. |
+| `POST /tasks` | Body `{ goal, research? }` for a web app (`research: false` skips the ideas), or `{ title, description, acceptanceCriteria[] }` for one module. Replies `201` immediately. |
+| `POST /tasks/:id/idea` | Body `{ index }`. Picks one of Research's ideas (`409` if the task isn't waiting for one). |
+| `POST /tasks/:id/spec` | Body `{}` approves the spec, `{ changes }` asks for a new draft. |
+| `GET /tasks/:id/app/*` | The finished app's files, served in a browser sandbox. |
 | `GET /tasks` | Newest tasks first. Optional `?status=` and `?limit=` (default 50). |
-| `GET /tasks/:id` | Status (`BUILDING` / `REVIEWING` / `DELIVERING` / `PASSED` / `FAILED_*`), loop count, cost so far. |
-| `GET /tasks/:id/details` | Full history: spec, every revision, reviews with test output, every LLM call. |
+| `GET /tasks/:id` | Status (`RESEARCHING` / `CHOOSING_IDEA` / `SPECIFYING` / `APPROVING_SPEC` / `DESIGNING` / `BUILDING` / `REVIEWING` / `DELIVERING` / `PASSED` / `FAILED_*`), loop count, cost so far. |
+| `GET /tasks/:id/details` | Full history: research, spec, design, every revision, reviews with test output, every LLM call. |
 | `POST /tasks/:id/retry` | Runs the failed step again when the task has an `error` (`409` if it has none). |
 | `GET /tasks/:id/code` | The latest code from Build. |
 | `GET /departments` | Each department's provider, model, price, and whether it's active. |
@@ -116,6 +124,9 @@ src/
   sandbox.ts        runs Review's tests in a throwaway Docker container
   llm.ts            callLlm(): one interface over Anthropic/OpenAI/Google/Mistral
   config.ts         department → provider/model map, prices, budget & loop caps
+  agents/research.ts, product.ts, architecture.ts   the planning departments
+  agents/app-rules.ts  how every app is put together, and the free checks
+  agents/reply.ts   reads files and JSON out of model replies
   agents/dev.ts     Build prompt builder
   agents/delivery.ts  PR content (branch, files, description), no LLM
   agents/qa.ts      Review prompt builder + PASS/FAIL parser
@@ -127,7 +138,7 @@ web/
 docs/
   office-contracts.ts   Spec / Code / Review / Task types
 prisma/
-  schema.prisma         tables: Spec, Code, Review, Task, LlmCall
+  schema.prisma         tables: Research, Spec, Design, Code, Review, Task, LlmCall
 docker-compose.yml      Postgres + Redis
 ```
 
@@ -151,8 +162,7 @@ pnpm start               # or submit a sample task from the command line
 To get finished code as pull requests, set `GITHUB_REPO` and `GITHUB_TOKEN` in `.env`
 (see the comments in `.env.example`). Leave them empty to skip delivery.
 
-Only the Build and Review providers are called so far (Anthropic and OpenAI by
-default); the department → model mapping is in `src/config.ts`.
+Anthropic, OpenAI and Google are called by default (Google also searches the web for Research); the department → model mapping is in `src/config.ts`.
 
 ### Checks
 
@@ -168,8 +178,8 @@ GitHub Actions runs both on every PR, and checks that the migrations match the s
 - [x] **Phase 0** — plain TypeScript: Spec → Build → Review loop with budget cap and cost reporting
 - [x] **Phase 1** — Fastify + Prisma + Postgres, orchestrator as a state machine, BullMQ jobs
 - [x] **Phase 2** — tests in Docker, real GitHub repos (branches, PRs), CI, dashboard API
-- [ ] **Phase 3** — Angular UI: office floor and task board (done), human approval gates, cost dashboard, model picker per department
-- [ ] **Phase 4** — Research + Architecture departments, smart model routing per task
+- [ ] **Phase 3** — Angular UI: office floor, task board, approval gates (done), cost dashboard, model picker per department
+- [ ] **Phase 4** — Research, Product + Architecture departments (done), smart model routing per task
 - [ ] **Later** — deploy to staging (needs a hosting choice; the worker needs Docker access)
 
 ## Tech stack

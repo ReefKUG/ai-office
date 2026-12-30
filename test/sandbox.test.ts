@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { assertSandboxReady, runTests, testsPassed, trimOutput } from "../src/sandbox.js";
+import { readFileSync } from "node:fs";
+import { assertSandboxReady, runTests as runFiles, testsPassed, trimOutput } from "../src/sandbox.js";
+
+const runTests = (code: string, tests: string) =>
+  runFiles([{ path: "code.ts", content: code }, { path: "code.test.ts", content: tests }], "code.test.ts");
 
 describe("testsPassed", () => {
   it("needs exit code 0, at least one pass and no failures", () => {
@@ -56,6 +60,24 @@ test("user", () => assert.equal(process.getuid(), 1000));`;
     const run = await runTests("", probe);
     expect(run.output).toContain("# pass 4");
     expect(run.passed).toBe(true);
+  });
+
+  const sample = (path: string) => ({
+    path,
+    content: readFileSync(new URL(`../web/src/demo-product/${path}`, import.meta.url), "utf8"),
+  });
+
+  it("runs a whole app", async () => {
+    const files = ["index.html", "ui.js", "logic.js", "logic.test.js"].map(sample);
+    expect(await runFiles(files, "logic.test.js")).toMatchObject({ passed: true });
+  });
+
+  it("fails an app whose screen imports something that doesn't exist, though its tests pass", async () => {
+    const files = ["ui.js", "logic.js", "logic.test.js"].map(sample);
+    files[0]!.content = files[0]!.content.replace("settle }", "settleUp }");
+    const run = await runFiles(files, "logic.test.js");
+    expect(run.passed).toBe(false);
+    expect(run.output).toContain("settleUp");
   });
 
   it("stops an endless loop", async () => {

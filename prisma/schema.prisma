@@ -10,16 +10,49 @@ datasource db {
   provider = "postgresql"
 }
 
+// What Research found for a goal: a few ideas to choose from, and the pages they came from.
+model Research {
+  id         String   @id @default(cuid())
+  goal       String
+  ideas      Json // Idea[]
+  sources    Json // Source[]
+  searchHtml String? // Google's search suggestions, which must be shown with grounded results
+  createdAt  DateTime @default(now())
+
+  tasks Task[]
+}
+
+enum ProductKind {
+  app // a small web app, made of several files
+  module // one TypeScript file
+}
+
 model Spec {
   id                 String   @id @default(cuid())
   title              String
   description        String
   acceptanceCriteria String[]
+  kind               ProductKind @default(module)
   createdAt          DateTime @default(now())
+
+  designs Design[]
 
   codes   Code[]
   reviews Review[]
   tasks   Task[]
+}
+
+// Architecture's plan for an app: which files, and what each one is responsible for.
+model Design {
+  id        String   @id @default(cuid())
+  specId    String
+  spec      Spec     @relation(fields: [specId], references: [id])
+  summary   String
+  files     Json // DesignFile[]
+  decisions String[]
+  createdAt DateTime @default(now())
+
+  tasks Task[]
 }
 
 model Code {
@@ -28,7 +61,7 @@ model Code {
   spec             Spec     @relation(fields: [specId], references: [id])
   revision         Int // 1 on first Dev pass, incremented on each revision
   previousReviewId String? // the review this revision answers (plain ID, no relation to avoid a Code <-> Review cycle)
-  code             String
+  files            Json // CodeFile[]
   createdAt        DateTime @default(now())
 
   reviews  Review[]
@@ -52,7 +85,7 @@ model Review {
   tasks    Task[]
 }
 
-// One row per LLM call. A build call fills codeId, a review call fills reviewId.
+// One row per LLM call. A build call also fills codeId, a review call reviewId.
 model LlmCall {
   id             String   @id @default(cuid())
   department     String
@@ -63,6 +96,8 @@ model LlmCall {
   costUsd        Decimal  @db.Decimal(12, 6)
   durationMs     Int
   usageEstimated Boolean  @default(false) // provider omitted usage; tokens estimated from text
+  taskId         String?
+  task           Task?    @relation(fields: [taskId], references: [id])
   codeId         String?
   code           Code?    @relation(fields: [codeId], references: [id])
   reviewId       String?
@@ -70,8 +105,8 @@ model LlmCall {
   createdAt      DateTime @default(now())
 }
 
-// Orchestrator state machine. Not an artifact: it tracks where a task is in the
-// Build <-> Review loop so each step can run on its own (and later as a BullMQ job).
+// Orchestrator state machine. Not an artifact: it tracks where a task is, so each step can
+// run on its own as a BullMQ job. CHOOSING_IDEA and APPROVING_SPEC wait for a person.
 enum TaskStatus {
   BUILDING
   REVIEWING
@@ -79,12 +114,24 @@ enum TaskStatus {
   FAILED_MAX_LOOPS
   FAILED_BUDGET
   DELIVERING
+  RESEARCHING
+  CHOOSING_IDEA
+  SPECIFYING
+  APPROVING_SPEC
+  DESIGNING
 }
 
 model Task {
   id           String     @id @default(cuid())
-  specId       String
-  spec         Spec       @relation(fields: [specId], references: [id])
+  goal         String? // what the customer asked for, in their own words
+  researchId   String?
+  research     Research?  @relation(fields: [researchId], references: [id])
+  ideaIndex    Int? // the idea a person picked from the research
+  specId       String?
+  spec         Spec?      @relation(fields: [specId], references: [id])
+  specNote     String? // what a person wants changed in the spec
+  designId     String?
+  design       Design?    @relation(fields: [designId], references: [id])
   status       TaskStatus @default(BUILDING)
   loop         Int        @default(0) // Build passes done so far
   totalCostUsd Decimal    @default(0) @db.Decimal(12, 6)
@@ -96,4 +143,6 @@ model Task {
   error        String? // why the task is stuck; cleared by a retry
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
+
+  llmCalls LlmCall[]
 }

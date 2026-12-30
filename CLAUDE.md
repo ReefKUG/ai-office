@@ -20,8 +20,8 @@ made visible through metrics.
   QA agent checks against acceptance criteria → loop max 3 times → print total cost.
 - Phase 1 (done, `v0.2.0`): Fastify + Prisma + Postgres, orchestrator as a state machine, BullMQ jobs.
 - Phase 2 (done, `v0.3.0`; staging deploy postponed): tests run in Docker, real GitHub repo (branches, PRs), CI.
-- **Phase 3 (in progress):** Angular UI in `web/` (office floor and task board done; approvals, cost dashboard, model picker next).
-- Phase 4: Research + Architecture departments, smart model routing per task.
+- **Phase 3 (in progress):** Angular UI in `web/` (office floor, task board and approvals done; cost dashboard, model picker next).
+- Phase 4 (started early): Research, Product and Architecture departments done; smart model routing per task next.
 
 ## Phase 0 status — complete
 - Step 1: `src/config.ts` (hardcoded models + prices), `src/llm.ts` (`callLlm` wraps
@@ -61,7 +61,13 @@ made visible through metrics.
   folders (plain TypeScript, tested); `floor/layout.ts` is the floor plan; `floor/floor.ts` draws it as SVG.
 - The floor never invents work: a lit room means the API says a task is there.
 - `?demo` swaps in `core/demo-office-api.ts`: a pretend backend in the browser, no LLM calls.
-- Next: approval gates, cost dashboard, model picker (the first and last need API changes too).
+- Done: a goal in, a web app out. `RESEARCHING → CHOOSING_IDEA* → SPECIFYING → APPROVING_SPEC* → DESIGNING →
+  BUILDING ⇄ REVIEWING → …`. The starred ones wait for a person (`POST /tasks/:id/idea`, `/spec`); no job is queued.
+- Done: code is a list of files. An app follows `src/agents/app-rules.ts` (`logic.js` has the rules and no DOM, so
+  Review's tests run in Node). `findAppProblems` rejects a broken app for free, before Review is paid for.
+- Done: `GET /tasks/:id/app/*` serves the finished app in a CSP sandbox; the dashboard opens it in a frame.
+- Not tested automatically: what an app looks like and its clicks. Review reads the screen code, a person looks.
+- Next: asking for changes on a finished app, cost dashboard, model picker.
 
 ## Conventions
 - pnpm, TypeScript, ESM (`"type": "module"`)

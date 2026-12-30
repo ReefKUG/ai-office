@@ -1,0 +1,133 @@
+@if (store.details(); as d) {
+  <div class="stack" [attr.data-tone]="toneOf(d.task)">
+    <div>
+      <h2 class="panel-title" dir="auto">{{ d.task.title }}</h2>
+      <p class="status">{{ statusText(d.task) }}</p>
+    </div>
+
+    @if (problem()) { <p class="alert" role="alert">{{ problem() }}</p> }
+
+    @if (d.task.error) {
+      <div class="alert ask">
+        <p>{{ d.task.error }}</p>
+        <button class="button" type="button" [disabled]="sending()" (click)="retry(d.task.id)">Try that step again</button>
+      </div>
+    }
+
+    @if (d.task.status === 'CHOOSING_IDEA') {
+      <section>
+        <h3>Research found three directions</h3>
+        <ul class="ideas">
+          @for (idea of d.research?.ideas; track $index) {
+            <li dir="auto">
+              <b>{{ idea.title }}</b>
+              <p>{{ idea.pitch }}</p>
+              <p class="dim">{{ idea.why }}</p>
+              <button class="button" type="button" dir="ltr" [disabled]="sending()" (click)="chooseIdea(d.task.id, $index)">Build this one</button>
+            </li>
+          }
+        </ul>
+      </section>
+    }
+
+    @if (d.task.status === 'APPROVING_SPEC') {
+      <div class="ask">
+        <p>Read the spec below. Nothing is built until you approve it.</p>
+        @if (changing()) {
+          <label>What should be different?
+            <textarea #changes rows="3" maxlength="2000" dir="auto"></textarea>
+          </label>
+          <div class="actions">
+            <button class="button main" type="button" [disabled]="sending()" (click)="answerSpec(d.task.id, changes.value)">Send it back to Product</button>
+            <button class="button" type="button" (click)="changing.set(false)">Never mind</button>
+          </div>
+        } @else {
+          <div class="actions">
+            <button class="button main" type="button" [disabled]="sending()" (click)="answerSpec(d.task.id)">Approve and build</button>
+            <button class="button" type="button" (click)="changing.set(true)">Ask for changes</button>
+          </div>
+        }
+      </div>
+    }
+
+    @if (app(); as app) {
+      <app-viewer [preview]="app.preview" [label]="app.label" [name]="d.task.title" />
+    }
+    @if (d.task.prUrl) {
+      <a [href]="d.task.prUrl" target="_blank" rel="noopener">Open the pull request</a>
+    }
+
+    <div>
+      <p class="budget"><span>Budget used</span><span class="num">{{ usd(d.task.totalCostUsd) }} of ${{ cap }}</span></p>
+      <div class="meter"><div [style.width.%]="percent()"></div></div>
+    </div>
+
+    @if (d.task.goal) {
+      <section>
+        <h3>What you asked for</h3>
+        <p dir="auto">{{ d.task.goal }}</p>
+      </section>
+    }
+
+    @if (d.spec; as spec) {
+      <section>
+        <h3>The spec</h3>
+        <p dir="auto">{{ spec.description }}</p>
+        <ul class="criteria" dir="auto">
+          @for (c of spec.acceptanceCriteria; track $index) { <li dir="auto">{{ c }}</li> }
+        </ul>
+      </section>
+    }
+
+    @if (d.design; as design) {
+      <section>
+        <h3>The plan</h3>
+        <p dir="auto">{{ design.summary }}</p>
+        <dl class="plan">
+          @for (file of design.files; track file.path) {
+            <dt class="num">{{ file.path }}</dt><dd dir="auto">{{ file.purpose }}</dd>
+          }
+        </dl>
+      </section>
+    }
+
+    @if (d.research; as research) {
+      @if (research.sources.length || searchHtml()) {
+        <section>
+          <h3>Where Research looked</h3>
+          <ul class="criteria">
+            @for (s of research.sources; track s.url) {
+              <li><a [href]="s.url" target="_blank" rel="noopener noreferrer">{{ s.title }}</a></li>
+            }
+          </ul>
+          @if (searchHtml(); as html) {
+            <iframe class="search" sandbox="allow-popups allow-popups-to-escape-sandbox" title="Google Search suggestions" [srcdoc]="html"></iframe>
+          }
+        </section>
+      }
+    }
+
+    <section>
+      <h3>What happened</h3>
+      <ol class="history">
+        @for (step of history(); track step.id) {
+          <li [attr.data-tone]="step.tone">
+            <p class="step"><b>{{ step.title }}</b>
+              @if (step.call; as call) {
+                <span class="num dim">{{ usd(call.costUsd) }}, {{ (call.durationMs / 1000).toFixed(1) }}s</span>
+              }
+            </p>
+            @if (step.text) { <p class="feedback" dir="auto">{{ step.text }}</p> }
+            @for (file of step.files; track file.name) {
+              <details><summary>{{ file.name }}</summary><pre tabindex="0">{{ file.body }}</pre></details>
+            }
+          </li>
+        } @empty {
+          <li class="dim">The first department is on it.</li>
+        }
+      </ol>
+    </section>
+  </div>
+} @else {
+  <p class="dim">Opening the folder.</p>
+}

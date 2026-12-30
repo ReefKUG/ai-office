@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import type { CodeFile } from "../docs/office-contracts.js";
 import { SANDBOX_IMAGE, SANDBOX_OUTPUT_CHARS, SANDBOX_TIMEOUT_MS } from "./config.js";
 
 // Runs LLM-written code against LLM-written tests in a throwaway Docker container.
@@ -13,22 +14,51 @@ export interface TestRun {
 // Docker itself is broken or missing — not a verdict on the code. Thrown, so the job is retried.
 export class SandboxError extends Error {}
 
-// Runs inside the container: reads both files from stdin, then runs the tests.
+// Runs inside the container, before the tests: links every script the way a browser does, without
+// running it. That catches syntax errors and imports of things that don't exist, which tests of
+// the rules alone would miss.
+const LINKER = `
+const vm = require("node:vm"), fs = require("node:fs"), path = require("node:path");
+const seen = new Map();
+const load = (file) => {
+  if (!seen.has(file)) seen.set(file, new vm.SourceTextModule(fs.readFileSync(file, "utf8"), { identifier: file }));
+  return seen.get(file);
+};
+(async () => {
+  for (const file of process.argv.slice(1)) {
+    const entry = load(file);
+    if (entry.status === "unlinked") {
+      await entry.link((to, from) => load(path.join(path.dirname(from.identifier), to)));
+    }
+  }
+})().catch((err) => {
+  console.log("not ok - the scripts don't load: " + String(err.stack || err).split("\\n    at ")[0]);
+  process.exit(1);
+});
+`;
+
+// Runs inside the container: reads the files from stdin, checks that they load, runs the tests.
 // Files go in through stdin rather than a volume, so no host folder is ever shared
 // (and there are no Windows path problems).
 const RUNNER = `
 const fs = require("node:fs");
-const { code, tests } = JSON.parse(fs.readFileSync(0, "utf8"));
+const path = require("node:path");
+const { files, testFile, linker } = JSON.parse(fs.readFileSync(0, "utf8"));
 process.chdir("/work");
+for (const file of files) {
+  fs.mkdirSync(path.dirname(file.path), { recursive: true });
+  fs.writeFileSync(file.path, file.content);
+}
 fs.writeFileSync("package.json", '{"type":"module"}');
-fs.writeFileSync("code.ts", code);
-fs.writeFileSync("code.test.ts", tests);
-const run = require("node:child_process").spawnSync(
-  process.execPath,
-  ["--no-warnings", "--experimental-transform-types", "--test-reporter=tap", "code.test.ts"],
-  { stdio: ["ignore", "inherit", "inherit"] },
-);
-process.exit(run.status === 0 ? 0 : 1);
+const node = (args) => require("node:child_process").spawnSync(
+  process.execPath, ["--no-warnings", ...args], { stdio: ["ignore", "inherit", "inherit"] },
+).status;
+
+const scripts = files.map((f) => f.path).filter((p) => p.endsWith(".js") && p !== testFile);
+if (scripts.length) {
+  if (node(["--experimental-vm-modules", "-e", linker, ...scripts]) !== 0) process.exit(1);
+}
+process.exit(node(["--experimental-transform-types", "--test-reporter=tap", testFile]) === 0 ? 0 : 1);
 `;
 
 const dockerArgs = (name: string): string[] => [
@@ -82,7 +112,8 @@ export const assertSandboxReady = async (): Promise<void> => {
   });
 };
 
-export const runTests = async (code: string, tests: string): Promise<TestRun> => {
+// `files` includes the test file itself, named by `testFile`.
+export const runTests = async (files: CodeFile[], testFile: string): Promise<TestRun> => {
   const name = `ai-office-${randomUUID()}`;
 
   return new Promise<TestRun>((resolve, reject) => {
@@ -122,6 +153,6 @@ export const runTests = async (code: string, tests: string): Promise<TestRun> =>
       resolve({ passed: testsPassed(exitCode, output), output: trimOutput(output) });
     });
 
-    child.stdin.end(JSON.stringify({ code, tests }));
+    child.stdin.end(JSON.stringify({ files, testFile, linker: LINKER }));
   });
 };

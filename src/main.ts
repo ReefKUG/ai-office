@@ -40,7 +40,7 @@ const main = async () => {
   if (task.error) throw new Error(`Task stopped at ${task.status}: ${task.error}`);
 
   const code = (await (await fetch(`${API_URL}/tasks/${task.id}/code`)).json()) as CodeArtifact;
-  console.log(`\nGET /tasks/${task.id}/code → revision ${code.revision}:\n\n${code.code}`);
+  console.log(`\nGET /tasks/${task.id}/code → revision ${code.revision}:\n\n${code.files[0]?.content}`);
   if (task.prUrl) console.log(`\nPull request: ${task.prUrl}`);
 };
 

@@ -36,7 +36,7 @@ import { placeOf } from '../floor/floor-sim';
           <h3>On the desk</h3>
           @for (task of desk(); track task.id) {
             <button type="button" [attr.data-tone]="toneOf(task)" (click)="store.select({ kind: 'task', id: task.id })">
-              <b>{{ task.title }}</b><span>{{ statusText(task) }}</span>
+              <b dir="auto">{{ task.title }}</b><span>{{ statusText(task) }}</span>
             </button>
           } @empty {
             <p class="dim">Nothing right now.</p>

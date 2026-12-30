@@ -60,6 +60,22 @@ describe('FloorSim', () => {
     expect(sim.docs.get('a')!.next).toEqual(['review']);
   });
 
+  it('brings a task back to reception when it needs an answer, and on to the next room after it', () => {
+    const sim = office();
+    sim.hire('research');
+    sim.hire('product');
+    sim.syncTasks([]);
+    for (const [status, place] of [
+      ['RESEARCHING', 'research'],
+      ['CHOOSING_IDEA', 'reception'],
+      ['SPECIFYING', 'product'],
+    ] as const) {
+      sim.syncTasks([task('a', status)]);
+      sim.settle();
+      expect(sim.docs.get('a')!.place).toBe(place);
+    }
+  });
+
   it('moves the document by itself when nobody works there', () => {
     const sim = office();
     sim.syncTasks([task('a', 'DELIVERING')]);

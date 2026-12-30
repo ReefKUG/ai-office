@@ -18,6 +18,7 @@ svg { display: block; width: 100%; height: 100%; }
 .sheet { fill: #f4e3b8; stroke: #6f5c33; stroke-width: 0.6; }
 .sheet[data-tone='done'] { fill: var(--done); stroke: #2c6a48; }
 .sheet[data-tone='failed'] { fill: var(--failed); stroke: #7d342b; }
+.sheet[data-tone='waiting'] { fill: var(--lamp); }
 .sheet[data-tone='stuck'] { fill: var(--failed); stroke: #7d342b; }
 .edge { fill: #b9a06a; }
 .lines { stroke: #17202b; stroke-opacity: 0.45; stroke-width: 1.2; fill: none; }
@@ -27,8 +28,8 @@ svg { display: block; width: 100%; height: 100%; }
 .bell:hover path { fill: #fff; }
 
 .bubbles { pointer-events: none; }
-.bubbles text { font: 600 12px var(--sans); text-anchor: middle; fill: #17202b; }
+.bubbles text { font: 600 12px var(--sans); text-anchor: middle; unicode-bidi: plaintext; fill: #17202b; }
 .bubbles rect, .bubbles path { fill: #f3f6f8; }
 .bubbles [data-tone='done'] :is(rect, path) { fill: var(--done); }
 .bubbles :is([data-tone='failed'], [data-tone='stuck']) :is(rect, path) { fill: var(--failed); }
-.bubbles [data-tone='name'] :is(rect, path) { fill: var(--lamp); }
+.bubbles :is([data-tone='name'], [data-tone='waiting']) :is(rect, path) { fill: var(--lamp); }
