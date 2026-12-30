@@ -6,12 +6,13 @@
   "scripts": {
     "start": "tsx --env-file=.env src/main.ts",
     "worker": "tsx --env-file=.env src/worker.ts",
+    "web": "pnpm --filter office-web start",
     "api": "tsx --env-file=.env src/server.ts",
     "db:migrate": "prisma migrate dev",
     "db:generate": "prisma generate",
     "db:studio": "prisma studio",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run --dir test"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.32.1",

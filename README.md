@@ -9,8 +9,8 @@ The focus is **efficiency**: every LLM call records provider, model, tokens,
 cost and duration, so the cost and time of each task is visible and capped.
 
 > **Status:** Phase 2 complete (`v0.3.0`) — Review's tests run in Docker, approved
-> code is delivered as PRs, and the dashboard's API is ready. Next: Phase 3, the
-> Angular dashboard — see [Roadmap](#roadmap).
+> code is delivered as PRs, and the dashboard's API is ready. Phase 3 is in progress: the
+> office floor and task board work — see [Roadmap](#roadmap).
 
 ## Highlights
 
@@ -71,6 +71,20 @@ about **$0.0035** per task (Build on Anthropic, Review on OpenAI).
 More detail: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md) ·
 [docs/DECISIONS.md](docs/DECISIONS.md)
 
+## The office floor
+
+`web/` is an Angular app that shows the system as an office you can walk around. A brief is
+handed in at reception, and people carry its folder from room to room as the task's status changes.
+A room lights up while its department works. Click a room for its model and cost, or a folder for
+its code, reviews and tests.
+
+```bash
+pnpm web    # http://localhost:4200, needs pnpm api and pnpm worker
+```
+
+Open `http://localhost:4200/?demo` to look around without a backend: it runs in the browser and
+calls no models.
+
 ## API
 
 | Route | Does |
@@ -106,6 +120,10 @@ src/
   agents/delivery.ts  PR content (branch, files, description), no LLM
   agents/qa.ts      Review prompt builder + PASS/FAIL parser
   main.ts           demo client: submits a sample spec and polls it
+web/
+  src/app/core/     API client, polling store, demo backend
+  src/app/floor/    the office: floor plan, movement, drawing
+  src/app/panel/    task board, task, department and new-brief panels
 docs/
   office-contracts.ts   Spec / Code / Review / Task types
 prisma/
@@ -126,7 +144,8 @@ pnpm db:migrate          # create the tables
 
 pnpm worker              # terminal 1 — runs the LLM steps
 pnpm api                 # terminal 2 — http://localhost:3000
-pnpm start               # terminal 3 — submit a sample task and watch it run
+pnpm web                 # terminal 3 — the office, http://localhost:4200
+pnpm start               # or submit a sample task from the command line
 ```
 
 To get finished code as pull requests, set `GITHUB_REPO` and `GITHUB_TOKEN` in `.env`
@@ -149,14 +168,14 @@ GitHub Actions runs both on every PR, and checks that the migrations match the s
 - [x] **Phase 0** — plain TypeScript: Spec → Build → Review loop with budget cap and cost reporting
 - [x] **Phase 1** — Fastify + Prisma + Postgres, orchestrator as a state machine, BullMQ jobs
 - [x] **Phase 2** — tests in Docker, real GitHub repos (branches, PRs), CI, dashboard API
-- [ ] **Phase 3** — Angular UI: office floor, task board, human approval gates, cost dashboard, model picker per department
+- [ ] **Phase 3** — Angular UI: office floor and task board (done), human approval gates, cost dashboard, model picker per department
 - [ ] **Phase 4** — Research + Architecture departments, smart model routing per task
 - [ ] **Later** — deploy to staging (needs a hosting choice; the worker needs Docker access)
 
 ## Tech stack
 
 TypeScript (ESM) · Node.js · Fastify · Prisma · Postgres · BullMQ · Redis ·
-Docker Compose · Anthropic, OpenAI, Google Gemini & Mistral SDKs
+Docker Compose · Angular · Anthropic, OpenAI, Google Gemini & Mistral SDKs
 
 ## License
 

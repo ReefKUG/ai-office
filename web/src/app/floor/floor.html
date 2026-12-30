@@ -1,0 +1,74 @@
+<svg viewBox="-404 -84 1130 668" role="group" aria-label="Office floor">
+  <defs>
+    <radialGradient id="lamp">
+      <stop offset="0" stop-color="#ffe2a6" stop-opacity="0.62" />
+      <stop offset="1" stop-color="#ffce7a" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <polygon [attr.points]="slab[0]" fill="#1b2531" />
+  <polygon [attr.points]="slab[1]" fill="#151d27" />
+  <polygon [attr.points]="ground" fill="#3a4a5b" />
+  <polygon [attr.points]="backWalls[0]" fill="#4a5e72" />
+  <polygon [attr.points]="backWalls[1]" fill="#405264" />
+
+  <g class="place" role="button" tabindex="0" aria-label="Reception: hand in a brief"
+     (click)="visitReception()" (keydown.enter)="visitReception()" (keydown.space)="visitReception(); $event.preventDefault()">
+    <polygon class="floor" [attr.points]="lobby" fill="#48596a" />
+    <text class="sign" [attr.transform]="lobbyLabel">Reception</text>
+  </g>
+  <g class="place" role="button" tabindex="0" aria-label="Archive: all tasks"
+     (click)="visitArchive()" (keydown.enter)="visitArchive()" (keydown.space)="visitArchive(); $event.preventDefault()">
+    <polygon class="floor" [attr.points]="archive" fill="#48596a" />
+    <text class="sign" [attr.transform]="archiveLabel">Archive</text>
+  </g>
+
+  @for (room of rooms(); track room.id) {
+    <g class="place" role="button" tabindex="0" [attr.aria-label]="room.aria" [class.selected]="room.selected"
+       (click)="visitRoom(room)" (keydown.enter)="visitRoom(room)" (keydown.space)="visitRoom(room); $event.preventDefault()">
+      <polygon class="floor" [attr.points]="room.floor" [attr.fill]="room.fill" />
+      <ellipse class="lamp" [class.on]="room.working" [attr.cx]="room.glowAt.x" [attr.cy]="room.glowAt.y" rx="118" ry="60" fill="url(#lamp)" />
+      <text class="sign" [class.vacant]="!room.open" [attr.transform]="room.label">{{ room.name }}</text>
+    </g>
+  }
+
+  @for (item of items(); track item.id) {
+    @if (item.faces; as faces) {
+      <g class="thing" [class.off]="item.off" [class.glass]="item.glass">
+        @for (face of faces; track $index) {
+          <polygon [attr.points]="face.points" [attr.fill]="face.fill" />
+        }
+      </g>
+    } @else if (item.person; as p) {
+      <g appPerson class="thing" [attr.transform]="p.transform" [look]="p.look" [left]="p.left"
+         [walking]="p.walking" [typing]="p.typing" [carrying]="p.carrying"></g>
+    } @else if (item.doc; as doc) {
+      <g class="doc" role="button" tabindex="0" [attr.transform]="doc.transform"
+         [class.selected]="store.selectedTaskId() === doc.task.id" [attr.aria-label]="'Task: ' + doc.task.title"
+         (click)="openTask(doc.task)" (keydown.enter)="openTask(doc.task)"
+         (pointerenter)="hovered.set(doc.task.id)" (pointerleave)="hovered.set(null)"
+         (focus)="hovered.set(doc.task.id)" (blur)="hovered.set(null)">
+        <path class="sheet" [attr.data-tone]="doc.tone" d="M0 -8 16 0 0 8 -16 0z" />
+        <path class="edge" d="M-16 0 0 8 16 0v3L0 11-16 3z" />
+        <path class="lines" d="M-6 -1 4 4M-2 -3 8 2" />
+      </g>
+    }
+  }
+
+  <!-- The bell on the front desk: the quickest way to hand in a brief. -->
+  <g class="bell" [attr.transform]="'translate(' + bell.x + ' ' + bell.y + ')'" (click)="visitReception()">
+    <ellipse cy="1" rx="9" ry="4.5" fill="#2b3746" />
+    <path d="M-7 0a7 7 0 0 1 14 0z" fill="#ffce7a" />
+    <circle cy="-8" r="1.8" fill="#ffe2a6" />
+  </g>
+
+  <g class="bubbles">
+    @for (b of bubbles(); track b.id) {
+      <g [attr.transform]="b.transform" [attr.data-tone]="b.tone">
+        <rect [attr.x]="-b.width / 2" y="-21" [attr.width]="b.width" height="20" rx="4" />
+        <path d="M-4 -1.5 0 4 4 -1.5z" />
+        <text y="-7">{{ b.text }}</text>
+      </g>
+    }
+  </g>
+</svg>
