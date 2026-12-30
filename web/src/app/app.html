@@ -1,0 +1,36 @@
+<header>
+  <h1>AI Dev Office</h1>
+  @if (store.demo) {
+    <span class="demo">Demo: no models run, every number is made up</span>
+  }
+  <dl>
+    @for (f of figures(); track f.label) {
+      <div [class.bad]="f.alert"><dt>{{ f.label }}</dt><dd class="num">{{ f.value }}</dd></div>
+    }
+  </dl>
+</header>
+
+<main>
+  <section class="scene">
+    <app-floor />
+    @if (store.connection() === 'offline') {
+      <p class="offline alert" role="status">
+        Can't reach the office API. Start it with <code>pnpm api</code> and this page reconnects by itself,
+        or <a href="?demo">look around the demo office</a>.
+      </p>
+    }
+  </section>
+
+  <aside>
+    @if (store.selection().kind !== 'board') {
+      <button class="back" type="button" (click)="store.select({ kind: 'board' })">All tasks</button>
+    }
+    @let selected = store.selection();
+    @switch (selected.kind) {
+      @case ('board') { <app-task-board /> }
+      @case ('brief') { <app-brief-panel /> }
+      @case ('department') { <app-department-panel [id]="selected.id" /> }
+      @case ('task') { <app-task-panel /> }
+    }
+  </aside>
+</main>

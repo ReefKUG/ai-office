@@ -20,7 +20,7 @@ made visible through metrics.
   QA agent checks against acceptance criteria → loop max 3 times → print total cost.
 - Phase 1 (done, `v0.2.0`): Fastify + Prisma + Postgres, orchestrator as a state machine, BullMQ jobs.
 - Phase 2 (done, `v0.3.0`; staging deploy postponed): tests run in Docker, real GitHub repo (branches, PRs), CI.
-- **Phase 3 (next):** Angular UI (office floor, task board, approvals, cost dashboard), user picks model per department.
+- **Phase 3 (in progress):** Angular UI in `web/` (office floor and task board done; approvals, cost dashboard, model picker next).
 - Phase 4: Research + Architecture departments, smart model routing per task.
 
 ## Phase 0 status — complete
@@ -55,9 +55,17 @@ made visible through metrics.
   `docs/office-contracts.ts`. No CORS on purpose: the Angular app goes through its dev proxy.
 - Postponed: deploy to staging — needs a hosting choice, and the worker needs Docker access.
 
+## Phase 3 status — in progress
+- Done: `web/`, an Angular app (standalone, signals, zoneless) where the office is the main screen.
+  `core/office-store.ts` polls the API; `floor/floor-sim.ts` turns status changes into people carrying
+  folders (plain TypeScript, tested); `floor/layout.ts` is the floor plan; `floor/floor.ts` draws it as SVG.
+- The floor never invents work: a lit room means the API says a task is there.
+- `?demo` swaps in `core/demo-office-api.ts`: a pretend backend in the browser, no LLM calls.
+- Next: approval gates, cost dashboard, model picker (the first and last need API changes too).
+
 ## Conventions
 - pnpm, TypeScript, ESM (`"type": "module"`)
-- Run: `docker compose up -d`, then `pnpm worker` + `pnpm api`; `pnpm start` submits a demo task
+- Run: `docker compose up -d`, then `pnpm worker` + `pnpm api` + `pnpm web` (http://localhost:4200); `pnpm start` submits a demo task
 - Style: `async` arrow functions with `return` by default
 - Works behind a corporate proxy; connection errors may be proxy-related
 

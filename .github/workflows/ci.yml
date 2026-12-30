@@ -45,3 +45,7 @@ jobs:
         run: pnpm exec prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
       - run: docker pull node:22-alpine
       - run: pnpm test
+      - name: Test and build the dashboard
+        run: |
+          pnpm --filter office-web test
+          pnpm --filter office-web build

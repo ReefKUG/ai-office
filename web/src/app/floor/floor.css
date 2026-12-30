@@ -1,0 +1,34 @@
+:host { display: block; min-width: 0; }
+svg { display: block; width: 100%; height: 100%; }
+
+.place { cursor: pointer; outline: none; }
+.floor { stroke: transparent; stroke-width: 2.5; transition: fill 0.6s; }
+.place:hover .floor { stroke: var(--line-strong); }
+.place:focus-visible .floor, .place.selected .floor { stroke: var(--lamp); }
+.lamp { opacity: 0; pointer-events: none; transition: opacity 0.6s; }
+.lamp.on { opacity: 1; }
+.sign { font: 700 25px var(--sans); fill: #fff; opacity: 0.78; pointer-events: none; }
+.sign.vacant { opacity: 0.42; }
+
+.thing { pointer-events: none; }
+.thing.off { filter: brightness(0.5) saturate(0.5); }
+.thing.glass { opacity: 0.42; }
+
+.doc { cursor: pointer; outline: none; }
+.sheet { fill: #f4e3b8; stroke: #6f5c33; stroke-width: 0.6; }
+.sheet[data-tone='done'] { fill: var(--done); stroke: #2c6a48; }
+.sheet[data-tone='failed'] { fill: var(--failed); stroke: #7d342b; }
+.sheet[data-tone='stuck'] { fill: var(--failed); stroke: #7d342b; }
+.edge { fill: #b9a06a; }
+.lines { stroke: #17202b; stroke-opacity: 0.45; stroke-width: 1.2; fill: none; }
+.doc:hover .sheet, .doc:focus-visible .sheet, .doc.selected .sheet { stroke: #fff; stroke-width: 2; }
+
+.bell { cursor: pointer; }
+.bell:hover path { fill: #fff; }
+
+.bubbles { pointer-events: none; }
+.bubbles text { font: 600 12px var(--sans); text-anchor: middle; fill: #17202b; }
+.bubbles rect, .bubbles path { fill: #f3f6f8; }
+.bubbles [data-tone='done'] :is(rect, path) { fill: var(--done); }
+.bubbles :is([data-tone='failed'], [data-tone='stuck']) :is(rect, path) { fill: var(--failed); }
+.bubbles [data-tone='name'] :is(rect, path) { fill: var(--lamp); }

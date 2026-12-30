@@ -143,6 +143,16 @@ they pass. On failure, Build gets the real test output as feedback.
 - **Polling, not WebSockets**: a step takes seconds, so asking every 1-2 seconds
   is enough and keeps the API stateless.
 
+## The office floor (Phase 3)
+
+- **The office is the main screen**, not a decoration next to a table. The task board in the side
+  panel shows the same tasks as text.
+- **SVG, no game engine**: about 100 shapes don't need one, and every room and folder can be a real
+  button for keyboard and screen reader users.
+- **Movement is separate from drawing**: `floor-sim.ts` has no Angular in it, so its rules are unit
+  tested. If statuses change faster than people walk, the stops queue up and none is skipped.
+- **It only animates while something moves**: an idle office draws no frames.
+
 ## Operational notes
 
 Provider quirks hit while wiring up all four SDKs:
