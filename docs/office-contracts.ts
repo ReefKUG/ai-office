@@ -2,12 +2,55 @@
 // Artifacts reference each other by ID (specId, codeId, ...) — never embed each other.
 // The orchestrator resolves IDs and builds each agent's prompt with only the pieces it needs.
 
+// What the office can make: a web app of several files, or a single TypeScript module.
+export type ProductKind = "app" | "module";
+
+export interface Idea {
+  title: string;
+  pitch: string; // what it is and who it is for
+  why: string; // what Research found that makes it worth building
+}
+
+export interface Source {
+  title: string;
+  url: string;
+}
+
+export interface ResearchArtifact {
+  id: string;
+  type: "research";
+  goal: string;
+  ideas: Idea[];
+  sources: Source[];
+  searchHtml?: string; // Google requires showing this next to grounded results
+}
+
 export interface SpecArtifact {
   id: string;
   type: "spec";
   title: string;
   description: string;
   acceptanceCriteria: string[];
+  kind: ProductKind;
+}
+
+export interface DesignFile {
+  path: string;
+  purpose: string;
+}
+
+export interface DesignArtifact {
+  id: string;
+  type: "design";
+  specId: string;
+  summary: string;
+  files: DesignFile[];
+  decisions: string[]; // including the functions logic.js exports
+}
+
+export interface CodeFile {
+  path: string;
+  content: string;
 }
 
 export interface CodeArtifact {
@@ -16,7 +59,7 @@ export interface CodeArtifact {
   specId: string;
   revision: number; // 1 on first Dev pass, incremented on each revision
   previousReviewId?: string; // the review this revision was written in response to
-  code: string;
+  files: CodeFile[];
 }
 
 export interface ReviewArtifact {
@@ -30,10 +73,15 @@ export interface ReviewArtifact {
   testOutput?: string; // what those tests printed in the sandbox
 }
 
-export type Artifact = SpecArtifact | CodeArtifact | ReviewArtifact;
+export type Artifact = ResearchArtifact | SpecArtifact | DesignArtifact | CodeArtifact | ReviewArtifact;
 
-// Orchestrator state — not an artifact. Tracks where a task is in the Build <-> Review loop.
+// Orchestrator state — not an artifact. Tracks where a task is in the office.
 export type TaskStatus =
+  | "RESEARCHING"
+  | "CHOOSING_IDEA" // waits for a person to pick an idea
+  | "SPECIFYING"
+  | "APPROVING_SPEC" // waits for a person to approve the spec
+  | "DESIGNING"
   | "BUILDING"
   | "REVIEWING"
   | "PASSED"
@@ -43,7 +91,12 @@ export type TaskStatus =
 
 export interface Task {
   id: string;
-  specId: string;
+  goal?: string; // what the customer asked for; missing when the task started from a full spec
+  researchId?: string;
+  ideaIndex?: number;
+  specId?: string; // missing until Product has written one
+  specNote?: string;
+  designId?: string;
   status: TaskStatus;
   loop: number; // Build passes done so far
   totalCostUsd: number;
@@ -80,7 +133,9 @@ export interface LlmCallInfo {
 // GET /tasks/:id/details — everything that happened, oldest first.
 export interface TaskDetails {
   task: TaskSummary;
-  spec: SpecArtifact;
+  research?: ResearchArtifact;
+  spec?: SpecArtifact;
+  design?: DesignArtifact;
   codes: CodeArtifact[];
   reviews: ReviewArtifact[];
   llmCalls: LlmCallInfo[];

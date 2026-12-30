@@ -1,8 +1,9 @@
 import Anthropic from "@anthropic-ai/sdk";
 import OpenAI from "openai";
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { GoogleGenerativeAI, type Tool } from "@google/generative-ai";
 import { Mistral } from "@mistralai/mistralai";
-import { DEPARTMENTS, MAX_OUTPUT_TOKENS, PRICES, type Department } from "./config.js";
+import type { Source } from "../docs/office-contracts.js";
+import { DEPARTMENTS, MAX_OUTPUT_TOKENS, PRICES, SEARCH_QUERY_USD, type Department } from "./config.js";
 
 const anthropic = new Anthropic();
 const openai = new OpenAI();
@@ -19,6 +20,12 @@ export interface LlmResult {
   costUsd: number;
   durationMs: number;
   usageEstimated: boolean; // true when the provider didn't report tokens and we estimated them
+  search?: SearchInfo; // only when the call was allowed to search the web
+}
+
+export interface SearchInfo {
+  sources: Source[];
+  searchHtml?: string;
 }
 
 // ~4 characters per token for English text and code. Rounded up so the budget errs on the safe side.
@@ -54,7 +61,7 @@ export const wasTruncated = (stopReason: string | null | undefined): boolean => 
 // Truncated code is incomplete, so QA will reject it — make that visible instead of silent.
 const warnIfTruncated = (department: Department, stopReason: string | null | undefined): void => {
   if (wasTruncated(stopReason)) {
-    console.warn(`[llm] ${department} response hit MAX_OUTPUT_TOKENS (${MAX_OUTPUT_TOKENS}) — output truncated`);
+    console.warn(`[llm] ${department} response hit MAX_OUTPUT_TOKENS (${MAX_OUTPUT_TOKENS[department]}) — output truncated`);
   }
 };
 
@@ -73,17 +80,40 @@ const costOf = (model: string, inputTokens: number, outputTokens: number) => {
   return (inputTokens * price.input + outputTokens * price.output) / 1_000_000;
 };
 
+// What Google reports about its searches. Each query is billed, on top of the tokens.
+export interface Grounding {
+  webSearchQueries?: string[];
+  groundingChunks?: { web?: { uri?: string; title?: string } }[];
+  searchEntryPoint?: { renderedContent?: string };
+}
+
+export const readSearch = (grounding: Grounding | undefined): SearchInfo & { costUsd: number } => {
+  const pages = (grounding?.groundingChunks ?? []).flatMap(({ web }) =>
+    web?.uri && /^https?:\/\//.test(web.uri) ? [{ url: web.uri, title: web.title ?? web.uri }] : [],
+  );
+  return {
+    sources: [...new Map(pages.map((p) => [p.title, p])).values()].slice(0, 12),
+    searchHtml: grounding?.searchEntryPoint?.renderedContent,
+    costUsd: (grounding?.webSearchQueries?.length ?? 0) * SEARCH_QUERY_USD,
+  };
+};
+
 export const callLlm = async (
   department: Department,
   prompt: string,
+  options: { webSearch?: boolean } = {}, // Google only
 ): Promise<LlmResult> => {
   const { provider, model } = DEPARTMENTS[department];
+  const maxTokens = MAX_OUTPUT_TOKENS[department];
+  if (options.webSearch && provider !== "google") {
+    throw new Error(`${department} needs web search, which is only set up for Google models`);
+  }
   const start = Date.now();
 
   if (provider === "anthropic") {
     const response = await anthropic.messages.create({
       model,
-      max_tokens: MAX_OUTPUT_TOKENS,
+      max_tokens: maxTokens,
       messages: [{ role: "user", content: prompt }],
     });
     warnIfTruncated(department, response.stop_reason);
@@ -107,7 +137,7 @@ export const callLlm = async (
   if (provider === "openai") {
     const response = await openai.chat.completions.create({
       model,
-      max_completion_tokens: MAX_OUTPUT_TOKENS,
+      max_completion_tokens: maxTokens,
       messages: [{ role: "user", content: prompt }],
     });
     warnIfTruncated(department, response.choices[0]?.finish_reason);
@@ -130,11 +160,17 @@ export const callLlm = async (
 
   if (provider === "google") {
     const response = await google
-      .getGenerativeModel({ model, generationConfig: { maxOutputTokens: MAX_OUTPUT_TOKENS } })
+      .getGenerativeModel({
+        model,
+        generationConfig: { maxOutputTokens: maxTokens },
+        // The SDK's types only know the older name of this tool.
+        ...(options.webSearch && { tools: [{ googleSearch: {} } as unknown as Tool] }),
+      })
       .generateContent(prompt);
     warnIfTruncated(department, response.response.candidates?.[0]?.finishReason);
     const text = response.response.text();
     const meta = response.response.usageMetadata;
+    const search = readSearch(response.response.candidates?.[0]?.groundingMetadata as Grounding | undefined);
     const usage = usageOrEstimate(
       { input: meta?.promptTokenCount, output: googleOutputTokens(meta) },
       prompt,
@@ -146,14 +182,15 @@ export const callLlm = async (
       model,
       text,
       ...usage,
-      costUsd: costOf(model, usage.inputTokens, usage.outputTokens),
+      costUsd: costOf(model, usage.inputTokens, usage.outputTokens) + search.costUsd,
       durationMs: Date.now() - start,
+      ...(options.webSearch && { search: { sources: search.sources, searchHtml: search.searchHtml } }),
     };
   }
 
   const response = await mistral.chat.complete({
     model,
-    maxTokens: MAX_OUTPUT_TOKENS,
+    maxTokens,
     messages: [{ role: "user", content: prompt }],
   });
   warnIfTruncated(department, response.choices?.[0]?.finishReason);

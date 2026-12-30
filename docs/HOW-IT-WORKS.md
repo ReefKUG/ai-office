@@ -1,4 +1,4 @@
-# How it works (Phase 1)
+# How it works
 
 This explains what happens when a task is submitted, in plain terms.
 
@@ -13,6 +13,23 @@ to everyone, one at a time.
 Angular comparison: departments are sibling components. They never call each
 other. A parent component (the orchestrator) passes data down to one child,
 reads what comes back up, and decides what to pass into the next child.
+
+## From a goal to an app
+
+A person hands in a goal in their own words. Before the loop above starts, three departments plan:
+
+```
+RESEARCHING ─> CHOOSING_IDEA* ─> SPECIFYING ─> APPROVING_SPEC* ─> DESIGNING ─> BUILDING
+                                      ^────── changes ─────┘            * waits for a person
+```
+
+- **Research** searches the web and suggests three ideas. You pick one (or skip Research).
+- **Product** writes the spec. You approve it, or say what to change and get a new draft.
+- **Architecture** decides the files and functions. Build gets this plan with the spec.
+
+While a task waits for a person there is no job in the queue. The API's answer route changes the
+status and queues the next step. Build then writes several files, and `GET /tasks/:id/app/index.html`
+runs the result in the browser.
 
 ## The moving parts
 
@@ -106,14 +123,19 @@ and `src/agents/qa.ts` are pure "text in, text out" prompt builders:
 
 `src/sandbox.ts` runs QA's tests in a throwaway container: no network, no host
 folders, no API keys, read-only disk, limited memory/CPU, and a 30 second limit.
-Code goes in through stdin as `code.ts`, next to `code.test.ts`. If Docker
+The files go in through stdin, next to QA's tests. An app's scripts are linked first, so an import of
+something that doesn't exist fails even if the tests pass. If Docker
 is down, the step stops *before* paying for a Review and the job is retried.
 
 ## API
 
 | Route | Does |
 |---|---|
-| `POST /tasks` `{ title, description, acceptanceCriteria[] }` | Saves the Spec, creates the Task, queues the first step. Replies `201` immediately. |
+| `POST /tasks` `{ goal, research? }` | Creates a Task for a web app and queues its first step. Replies `201` immediately. |
+| `POST /tasks` `{ title, description, acceptanceCriteria[] }` | The short way: one TypeScript module, straight to Build. |
+| `POST /tasks/:id/idea` `{ index }` | Picks an idea. |
+| `POST /tasks/:id/spec` `{ changes? }` | Approves the spec, or asks for a new draft. |
+| `GET /tasks/:id/app/*` | The finished app, in a sandbox. |
 | `GET /tasks` | The task board: newest first, optional `?status=` and `?limit=`. |
 | `GET /tasks/:id` | Live status, loop and cost so far. |
 | `POST /tasks/:id/retry` | Runs the failed step again, for a task that stopped with an `error`. |

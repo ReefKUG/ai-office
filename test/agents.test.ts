@@ -10,6 +10,7 @@ const spec: SpecArtifact = {
   title: "FizzBuzz",
   description: "Return FizzBuzz output for 1..n.",
   acceptanceCriteria: ["Multiples of 3 return 'Fizz'", "Multiples of 5 return 'Buzz'"],
+  kind: "module",
 };
 
 describe("buildDevPrompt", () => {
@@ -26,7 +27,7 @@ describe("buildDevPrompt", () => {
     type: "code",
     specId: spec.id,
     revision: 1,
-    code: "const fizz = (n) => (n % 3 === 0 ? 'Fizz' : n);",
+    files: [{ path: "code.ts", content: "const fizz = (n) => (n % 3 === 0 ? 'Fizz' : n);" }],
   };
   const review: ReviewArtifact = {
     id: "review-1",
@@ -38,23 +39,23 @@ describe("buildDevPrompt", () => {
   };
 
   it("includes the previous code and QA's feedback on it on a retry", () => {
-    const prompt = buildDevPrompt(spec, { code, review });
+    const prompt = buildDevPrompt(spec, undefined, { code, review });
     expect(prompt).toContain("Your previous code:");
-    expect(prompt).toContain(code.code);
+    expect(prompt).toContain(code.files[0]!.content);
     expect(prompt).toContain("QA feedback on it:");
     expect(prompt).toContain(review.feedback);
   });
 
   it("never leaks artifact IDs into the prompt", () => {
     expect(buildDevPrompt(spec)).not.toContain(spec.id);
-    const retry = buildDevPrompt(spec, { code, review });
+    const retry = buildDevPrompt(spec, undefined, { code, review });
     for (const id of [spec.id, code.id, review.id]) expect(retry).not.toContain(id);
   });
 });
 
 describe("buildQaPrompt", () => {
   it("includes the code under review", () => {
-    const code: CodeArtifact = { id: "code-1", type: "code", specId: spec.id, revision: 1, code: "const x = 1;" };
+    const code: CodeArtifact = { id: "code-1", type: "code", specId: spec.id, revision: 1, files: [{ path: "code.ts", content: "const x = 1;" }] };
     expect(buildQaPrompt(spec, code)).toContain("const x = 1;");
   });
 });
@@ -76,8 +77,9 @@ describe("lastCodeBlock", () => {
 
 describe("toCodeArtifact", () => {
   it("stores clean code whether or not Build used a fence", () => {
-    expect(toCodeArtifact("s", 1, "```ts\nconst x = 1;\n```").code).toBe("const x = 1;");
-    expect(toCodeArtifact("s", 1, "const x = 1;\n").code).toBe("const x = 1;");
+    const files = [{ path: "code.ts", content: "const x = 1;" }];
+    expect(toCodeArtifact(spec, 1, "```ts\nconst x = 1;\n```").files).toEqual(files);
+    expect(toCodeArtifact(spec, 1, "const x = 1;\n").files).toEqual(files);
   });
 });
 

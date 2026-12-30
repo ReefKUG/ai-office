@@ -1,52 +1,99 @@
 import { Injectable } from '@angular/core';
-import { defer, of, throwError } from 'rxjs';
+import { defer, type Observable, of, throwError } from 'rxjs';
+import { DEMO_FILES, DEMO_TESTS, demoPage } from './demo-product';
 import type {
   DepartmentInfo,
+  Idea,
   LlmCallInfo,
   OfficeStats,
+  Task,
   TaskDetails,
+  TaskStatus,
   TaskSummary,
 } from './models';
-import { type Brief, OfficeApi } from './office-api';
+import { type Brief, OfficeApi, type Preview } from './office-api';
 
 // A pretend backend with the same behaviour as the real one, on timers. Every number is made up.
 
-const STEP_MS = { BUILDING: 6500, REVIEWING: 6500, DELIVERING: 4500 };
-
-const MODELS = {
-  build: { provider: 'anthropic', model: 'claude-sonnet-5', price: { input: 2, output: 10 } },
-  review: { provider: 'openai', model: 'gpt-4o', price: { input: 2.5, output: 10 } },
+const STEP_MS: Partial<Record<TaskStatus, number>> = {
+  RESEARCHING: 6000,
+  SPECIFYING: 5500,
+  DESIGNING: 5500,
+  BUILDING: 7000,
+  REVIEWING: 6500,
+  DELIVERING: 4500,
 };
 
-export const SAMPLE_BRIEFS: Brief[] = [
-  {
-    title: 'Slugify a title',
-    description: 'A TypeScript function slugify(text: string): string that makes a URL slug.',
-    acceptanceCriteria: [
-      'Lowercases the text',
-      'Replaces spaces and punctuation with a single dash',
-      'Has no dash at the start or end',
-    ],
-  },
-  {
-    title: 'Group items by key',
-    description: 'A TypeScript function groupBy(items, getKey) returning a Map of arrays.',
-    acceptanceCriteria: ['Keeps the original order inside each group', 'An empty list returns an empty Map'],
-  },
-  {
-    title: 'Retry with backoff',
-    description: 'A TypeScript function retry(fn, attempts) that waits longer after each failure.',
-    acceptanceCriteria: ['Returns the first successful result', 'Throws the last error when every attempt fails'],
-  },
-];
+type LlmDepartment = 'research' | 'product' | 'architecture' | 'build' | 'review';
 
-const codeFor = (title: string, revision: number) =>
-  `// Demo office: no model wrote this.\n// ${title}, revision ${revision}\n\n` +
-  (title === SAMPLE_BRIEFS[0].title
-    ? `export const slugify = (text: string): string =>\n  text\n    .toLowerCase()\n    .replace(/[^a-z0-9]+/g, "-")${revision > 1 ? '\n    .replace(/^-|-$/g, "")' : ''};\n`
-    : `export const run = () => {\n  // the real Build department returns working code here\n};\n`);
+const MODELS: Record<LlmDepartment, { provider: string; model: string; price: { input: number; output: number }; tokens: [number, number] }> = {
+  research: { provider: 'google', model: 'gemini-3.6-flash', price: { input: 1.5, output: 7.5 }, tokens: [520, 1900] },
+  product: { provider: 'openai', model: 'gpt-4o', price: { input: 2.5, output: 10 }, tokens: [610, 480] },
+  architecture: { provider: 'anthropic', model: 'claude-opus-5', price: { input: 5, output: 25 }, tokens: [980, 760] },
+  build: { provider: 'anthropic', model: 'claude-sonnet-5', price: { input: 2, output: 10 }, tokens: [1900, 5400] },
+  review: { provider: 'openai', model: 'gpt-4o', price: { input: 2.5, output: 10 }, tokens: [7200, 900] },
+};
+
+export const DEMO_GOAL = 'Three of us are going on a trip. I want an easy way to split what we spend.';
+
+interface Scenario {
+  goal: string;
+  ideas: Idea[];
+  description: string;
+  acceptanceCriteria: string[];
+  hasApp: boolean;
+}
+
+const TRIP: Scenario = {
+  goal: DEMO_GOAL,
+  ideas: [
+    {
+      title: 'Trip Split',
+      pitch: 'Everyone adds what they paid, and the app says who pays whom.',
+      why: 'Sample finding: people want to settle up in as few payments as possible.',
+    },
+    {
+      title: 'Kitty',
+      pitch: 'A shared pot: everyone puts in the same amount and the app tracks what is left.',
+      why: 'Sample finding: some groups would rather pay ahead than settle afterwards.',
+    },
+    {
+      title: 'Bill by Bill',
+      pitch: 'Split one restaurant bill by what each person ordered.',
+      why: 'Sample finding: uneven bills cause more arguments than shared ones.',
+    },
+  ],
+  description:
+    'A web app for a group on a trip. You list the people, add each expense with who paid and who shares it, and see the few payments that make everyone even.',
+  acceptanceCriteria: [
+    'An amount must be above 0, with at most 2 decimals',
+    'An expense can be shared by some of the group',
+    'Splitting 100 by 3 loses no cents',
+    'The payments bring everyone to exactly zero',
+    'An expense can be edited and deleted',
+    'A person who is part of an expense cannot be removed',
+  ],
+  hasApp: true,
+};
+
+const PLANTS: Scenario = {
+  goal: 'I keep forgetting to water my plants.',
+  ideas: [{ title: 'Watering Round', pitch: 'Shows which plants need water today.', why: 'Sample finding.' }],
+  description: 'A list of plants, each with its own watering rhythm, sorted by what is due.',
+  acceptanceCriteria: ['Plants due today come first', 'Marking a plant as watered moves its next date'],
+  hasApp: false,
+};
+
+const MEALS: Scenario = {
+  ...PLANTS,
+  goal: 'Plan a week of dinners.',
+  ideas: [{ title: 'Seven Dinners', pitch: 'A weekly dinner plan with a shopping list.', why: 'Sample finding.' }],
+  description: 'A weekly dinner plan that turns into one shopping list.',
+  acceptanceCriteria: ['The same ingredient appears once, with its amounts added up'],
+};
 
 interface DemoTask extends TaskDetails {
+  scenario: Scenario;
   failFirst: boolean;
   breakReview: boolean;
 }
@@ -59,13 +106,16 @@ export class DemoOfficeApi extends OfficeApi {
 
   constructor() {
     super();
-    this.finished('FizzBuzz function', 'PASSED', 1);
-    this.finished('Parse a CSV line', 'PASSED', 2);
-    this.finished('Natural sort', 'FAILED_MAX_LOOPS', 3);
-    this.finished('Debounce helper', 'PASSED', 1);
-    this.open(SAMPLE_BRIEFS[0], { failFirst: true });
-    setTimeout(() => this.open(SAMPLE_BRIEFS[1]), 5000);
-    setTimeout(() => this.open(SAMPLE_BRIEFS[2], { breakReview: true }), 15000);
+    this.finish(this.add(MEALS, 'RESEARCHING'), 'FAILED_MAX_LOOPS', 3);
+    this.finish(this.add(TRIP, 'RESEARCHING'), 'PASSED', 2);
+
+    const plants = this.add(PLANTS, 'RESEARCHING');
+    this.plan(plants);
+    plants.task.status = 'BUILDING';
+    plants.breakReview = true;
+    this.schedule(plants);
+
+    setTimeout(() => this.schedule(this.add(TRIP, 'RESEARCHING')), 3500);
   }
 
   tasks() {
@@ -80,15 +130,11 @@ export class DemoOfficeApi extends OfficeApi {
   }
 
   departments() {
-    const info: DepartmentInfo[] = [
-      { department: 'research', active: false, provider: 'google', model: 'gemini-3.6-flash' },
-      { department: 'product', active: false, provider: 'openai', model: 'gpt-4o' },
-      { department: 'architecture', active: false, provider: 'anthropic', model: 'claude-opus-5' },
-      { department: 'build', active: true, provider: 'anthropic', model: 'claude-sonnet-5', pricePerMillionTokens: MODELS.build.price },
-      { department: 'review', active: true, provider: 'openai', model: 'gpt-4o', pricePerMillionTokens: MODELS.review.price },
-      { department: 'delivery', active: true },
-    ];
-    return of(info);
+    const info: DepartmentInfo[] = (Object.keys(MODELS) as LlmDepartment[]).map((department) => {
+      const { provider, model, price } = MODELS[department];
+      return { department, active: true, provider, model, pricePerMillionTokens: price };
+    });
+    return of([...info, { department: 'delivery', active: true }]);
   }
 
   stats() {
@@ -109,7 +155,7 @@ export class DemoOfficeApi extends OfficeApi {
           ? sum(passed.map((t) => t.task.totalCostUsd)) / passed.length
           : null,
         avgLoopsPerPassedTask: passed.length ? sum(passed.map((t) => t.task.loop)) / passed.length : null,
-        departments: (['build', 'review'] as const).map((department) => {
+        departments: (Object.keys(MODELS) as LlmDepartment[]).map((department) => {
           const own = calls.filter((c) => c.department === department);
           return {
             department,
@@ -127,56 +173,81 @@ export class DemoOfficeApi extends OfficeApi {
     });
   }
 
-  create(brief: Brief) {
-    return defer(() => of({ ...this.open(brief).task }));
-  }
-
-  retry(id: string) {
+  // The demo always works on the same goal: that is the one it has an app for.
+  create({ research }: Brief) {
     return defer(() => {
-      const found = this.all.get(id);
-      if (!found?.task.error) return throwError(() => new Error('Nothing to retry'));
-      found.task.error = undefined;
-      found.breakReview = false;
-      this.schedule(found);
-      return of({ ...found.task });
+      const item = this.add(TRIP, research ? 'RESEARCHING' : 'SPECIFYING');
+      this.schedule(item);
+      return of({ ...item.task });
     });
   }
 
-  private open(brief: Brief, options: Partial<Pick<DemoTask, 'failFirst' | 'breakReview'>> = {}) {
-    const task = this.add(brief, options);
-    this.schedule(task);
-    return task;
+  retry(id: string) {
+    return this.change(id, (item) => {
+      if (!item.task.error) throw new Error('Nothing to retry');
+      item.task.error = undefined;
+      item.breakReview = false;
+    });
   }
 
-  private add(brief: Brief, options: Partial<Pick<DemoTask, 'failFirst' | 'breakReview'>> = {}) {
+  chooseIdea(id: string, index: number) {
+    return this.change(id, ({ task }) => {
+      if (task.status !== 'CHOOSING_IDEA') throw new Error('Not waiting for an idea');
+      task.ideaIndex = index;
+      task.status = 'SPECIFYING';
+    });
+  }
+
+  answerSpec(id: string, changes?: string) {
+    return this.change(id, ({ task }) => {
+      if (task.status !== 'APPROVING_SPEC') throw new Error('No spec to approve');
+      task.specNote = changes;
+      task.status = changes ? 'SPECIFYING' : 'DESIGNING';
+    });
+  }
+
+  preview(id: string): Preview | null {
+    return this.all.get(id)?.scenario.hasApp ? { html: demoPage() } : null;
+  }
+
+  private change(id: string, edit: (item: DemoTask) => void): Observable<Task> {
+    return defer(() => {
+      const item = this.all.get(id);
+      if (!item) throw new Error('Not found');
+      edit(item);
+      this.schedule(item);
+      return of({ ...item.task });
+    });
+  }
+
+  private add(scenario: Scenario, status: TaskStatus) {
     const id = `demo-${this.nextId++}`;
     const now = new Date().toISOString();
-    const summary: TaskSummary = {
+    const task: TaskSummary = {
       id,
-      specId: `${id}-spec`,
-      status: 'BUILDING',
+      goal: scenario.goal,
+      status,
       loop: 0,
       totalCostUsd: 0,
-      title: brief.title,
+      title: scenario.goal,
       createdAt: now,
       updatedAt: now,
     };
     const item: DemoTask = {
-      task: summary,
-      spec: { id: summary.specId, type: 'spec', ...brief },
+      task,
       codes: [],
       reviews: [],
       llmCalls: [],
-      failFirst: false,
+      scenario,
+      failFirst: scenario.hasApp,
       breakReview: false,
-      ...options,
     };
     this.all.set(id, item);
     return item;
   }
 
-  private finished(title: string, status: 'PASSED' | 'FAILED_MAX_LOOPS', loops: number) {
-    const item = this.add({ title, description: `A TypeScript function: ${title}.`, acceptanceCriteria: ['Behaves as described'] });
+  private finish(item: DemoTask, status: 'PASSED' | 'FAILED_MAX_LOOPS', loops: number) {
+    this.plan(item);
     for (let i = 1; i <= loops; i++) {
       this.build(item);
       this.review(item, status === 'PASSED' && i === loops);
@@ -184,46 +255,113 @@ export class DemoOfficeApi extends OfficeApi {
     item.task.status = status;
   }
 
+  private plan(item: DemoTask) {
+    this.research(item);
+    item.task.ideaIndex = 0;
+    this.specify(item);
+    this.design(item);
+  }
+
   private schedule(item: DemoTask) {
-    const status = item.task.status;
-    if (status !== 'BUILDING' && status !== 'REVIEWING' && status !== 'DELIVERING') return;
+    const wait = STEP_MS[item.task.status];
+    if (!wait) return; // finished, or waiting for you
     setTimeout(() => {
       this.advance(item);
       item.task.updatedAt = new Date().toISOString();
       if (!item.task.error) this.schedule(item);
-    }, STEP_MS[status]);
+    }, wait);
   }
 
   private advance(item: DemoTask) {
     const { task } = item;
-    if (task.status === 'BUILDING') {
-      this.build(item);
-      task.status = 'REVIEWING';
-    } else if (task.status === 'REVIEWING') {
-      if (item.breakReview) {
-        task.error = 'Docker is not running, so Review could not run the tests.';
+    switch (task.status) {
+      case 'RESEARCHING':
+        this.research(item);
+        task.status = 'CHOOSING_IDEA';
+        return;
+      case 'SPECIFYING':
+        this.specify(item);
+        task.status = 'APPROVING_SPEC';
+        return;
+      case 'DESIGNING':
+        this.design(item);
+        task.status = 'BUILDING';
+        return;
+      case 'BUILDING':
+        this.build(item);
+        task.status = 'REVIEWING';
+        return;
+      case 'REVIEWING': {
+        if (item.breakReview) {
+          task.error = 'Docker is not running, so Review could not run the tests.';
+          return;
+        }
+        const passed = !(item.failFirst && task.loop === 1);
+        this.review(item, passed);
+        task.status = passed ? 'DELIVERING' : 'BUILDING';
         return;
       }
-      const passed = !(item.failFirst && task.loop === 1);
-      this.review(item, passed);
-      task.status = passed ? 'DELIVERING' : 'BUILDING';
-    } else {
-      task.status = 'PASSED';
+      default:
+        task.status = 'PASSED';
     }
   }
 
-  private build(item: DemoTask) {
+  private research(item: DemoTask) {
+    const { task, scenario } = item;
+    task.researchId = `${task.id}-research`;
+    item.research = { id: task.researchId, type: 'research', goal: scenario.goal, ideas: scenario.ideas, sources: [] };
+    this.call(item, 'research');
+  }
+
+  private specify(item: DemoTask) {
+    const { task, scenario } = item;
+    const idea = scenario.ideas[task.ideaIndex ?? 0];
+    task.specId = `${task.id}-spec-${item.llmCalls.length}`;
+    task.title = idea.title;
+    item.spec = {
+      id: task.specId,
+      type: 'spec',
+      kind: 'app',
+      title: idea.title,
+      description: scenario.description,
+      acceptanceCriteria: [...scenario.acceptanceCriteria, ...(task.specNote ? [`Your change: ${task.specNote}`] : [])],
+    };
+    this.call(item, 'product');
+  }
+
+  private design(item: DemoTask) {
     const { task } = item;
+    task.designId = `${task.id}-design`;
+    item.design = {
+      id: task.designId,
+      type: 'design',
+      specId: task.specId!,
+      summary: 'One page. All amounts are whole cents, and the rules live apart from the screen so they can be tested.',
+      files: [
+        { path: 'index.html', purpose: 'The page and its forms' },
+        { path: 'styles.css', purpose: 'The look, on a phone and on a desktop' },
+        { path: 'logic.js', purpose: 'Every rule and calculation, without touching the page' },
+        { path: 'ui.js', purpose: 'Draws the state and handles clicks' },
+      ],
+      decisions: ['Largest debt pays the largest credit first, so there are few payments'],
+    };
+    this.call(item, 'architecture');
+  }
+
+  private build(item: DemoTask) {
+    const { task, scenario } = item;
     task.loop++;
     const id = `${task.id}-code-${task.loop}`;
     item.codes.push({
       id,
       type: 'code',
-      specId: task.specId,
+      specId: task.specId!,
       revision: task.loop,
-      code: codeFor(task.title, task.loop),
+      files: scenario.hasApp
+        ? DEMO_FILES
+        : [{ path: 'logic.js', content: '// Demo office: the real Build department writes this file.' }],
     });
-    this.call(item, 'build', { codeId: id }, 420 + task.loop * 160, 260);
+    this.call(item, 'build', { codeId: id });
   }
 
   private review(item: DemoTask, passed: boolean) {
@@ -232,26 +370,21 @@ export class DemoOfficeApi extends OfficeApi {
     item.reviews.push({
       id,
       type: 'review',
-      specId: task.specId,
+      specId: task.specId!,
       codeId: item.codes.at(-1)!.id,
       passed,
       feedback: passed
-        ? 'Every acceptance criterion is covered and the tests pass.'
-        : 'One acceptance criterion fails. Fix it and send the code back.',
-      tests: '// Demo office: the real Review department writes tests here.',
-      testOutput: passed ? 'tests 3, pass 3, fail 0' : 'tests 3, pass 2, fail 1',
+        ? 'Every rule in the spec is met and the tests pass.'
+        : 'One rule in the spec fails. Fix it and send the code back.',
+      tests: item.scenario.hasApp ? DEMO_TESTS : '// Demo office: the real Review department writes tests here.',
+      testOutput: passed ? 'tests 6, pass 6, fail 0' : 'tests 6, pass 5, fail 1',
     });
-    this.call(item, 'review', { reviewId: id }, 640, 190);
+    this.call(item, 'review', { reviewId: id });
   }
 
-  private call(
-    item: DemoTask,
-    department: 'build' | 'review',
-    link: Pick<LlmCallInfo, 'codeId' | 'reviewId'>,
-    inputTokens: number,
-    outputTokens: number,
-  ) {
-    const { provider, model, price } = MODELS[department];
+  private call(item: DemoTask, department: LlmDepartment, link: Pick<LlmCallInfo, 'codeId' | 'reviewId'> = {}) {
+    const { provider, model, price, tokens } = MODELS[department];
+    const [inputTokens, outputTokens] = tokens;
     const costUsd = (inputTokens * price.input + outputTokens * price.output) / 1_000_000;
     item.llmCalls.push({
       id: `${item.task.id}-call-${item.llmCalls.length + 1}`,
@@ -262,7 +395,7 @@ export class DemoOfficeApi extends OfficeApi {
       outputTokens,
       usageEstimated: false,
       costUsd,
-      durationMs: STEP_MS[department === 'build' ? 'BUILDING' : 'REVIEWING'],
+      durationMs: 4000 + outputTokens * 4,
       createdAt: new Date().toISOString(),
       ...link,
     });

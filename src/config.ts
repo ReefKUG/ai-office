@@ -47,9 +47,21 @@ export const BUDGET_CAP_USD = 1.0;
 // Max Build <-> Review iterations before giving up on a task.
 export const MAX_REVIEW_LOOPS = 3;
 
-// Cap on output tokens for every LLM call, on every provider. Output is the expensive
-// side, and BUDGET_CAP_USD is only checked between calls — this bounds a single call.
-export const MAX_OUTPUT_TOKENS = 4096;
+// Cap on output tokens per LLM call. Output is the expensive side, and BUDGET_CAP_USD is
+// only checked between calls — this bounds a single call. Build writes whole apps.
+export const MAX_OUTPUT_TOKENS: Record<Department, number> = {
+  research: 8192, // includes Gemini's thinking tokens
+  product: 4096,
+  architecture: 4096,
+  build: 16_000,
+  review: 8192,
+  delivery: 4096,
+};
+
+// Google Search, used by Research. $14 per 1,000 queries after 5,000 free ones a month; every
+// query is counted at full price, so the budget errs on the safe side. Checked on 2026-12-30:
+//   https://ai.google.dev/gemini-api/docs/google-search
+export const SEARCH_QUERY_USD = 0.014;
 
 // Docker sandbox that runs Review's tests. Needs Node 22.7+ to run TypeScript directly.
 export const SANDBOX_IMAGE = process.env["SANDBOX_IMAGE"] ?? "node:22-alpine";

@@ -83,4 +83,16 @@ export class OfficeStore {
   retry(id: string) {
     return this.api.retry(id);
   }
+
+  chooseIdea(id: string, index: number) {
+    return this.api.chooseIdea(id, index);
+  }
+
+  answerSpec(id: string, changes?: string) {
+    return this.api.answerSpec(id, changes);
+  }
+
+  preview(id: string) {
+    return this.api.preview(id);
+  }
 }

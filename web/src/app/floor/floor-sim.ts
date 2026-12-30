@@ -25,6 +25,15 @@ const SPEED = 3.6; // tiles per second
 
 export const placeOf = (task: Pick<TaskSummary, 'status'>): PlaceId => {
   switch (task.status) {
+    case 'RESEARCHING':
+      return 'research';
+    case 'CHOOSING_IDEA':
+    case 'APPROVING_SPEC':
+      return 'reception'; // waits there for you
+    case 'SPECIFYING':
+      return 'product';
+    case 'DESIGNING':
+      return 'architecture';
     case 'BUILDING':
       return 'build';
     case 'REVIEWING':

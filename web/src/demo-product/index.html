@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Trip Split</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header>
+      <h1>Trip Split</h1>
+      <p>Spent together: <b id="total" class="money"></b></p>
+    </header>
+    <main>
+      <section class="result" aria-live="polite">
+        <h2>Who pays whom</h2>
+        <ul id="payments"></ul>
+        <p id="even">Everyone is even.</p>
+      </section>
+      <section>
+        <h2>Expenses</h2>
+        <ul id="expenses"></ul>
+        <p id="empty">No expenses yet. Add the first one below.</p>
+        <form id="expense-form" novalidate>
+          <label>What for <input id="what" autocomplete="off" /></label>
+          <label>Amount <input id="amount" inputmode="decimal" autocomplete="off" /></label>
+          <label>Who paid <select id="paid-by"></select></label>
+          <fieldset><legend>Shared by</legend><div id="shared-by"></div></fieldset>
+          <p id="expense-error" class="error" role="alert"></p>
+          <button id="submit" class="main"></button>
+          <button id="cancel" type="button" hidden>Cancel</button>
+        </form>
+      </section>
+      <section>
+        <h2>People</h2>
+        <ul id="people"></ul>
+        <form id="person-form" novalidate>
+          <label>Name <input id="name" autocomplete="off" /></label>
+          <button>Add person</button>
+          <p id="person-error" class="error" role="alert"></p>
+        </form>
+      </section>
+    </main>
+    <script type="module" src="ui.js"></script>
+  </body>
+</html>

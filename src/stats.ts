@@ -41,7 +41,9 @@ export const getStats = async (): Promise<OfficeStats> => {
 
 // Which departments do real work today. Delivery works without an LLM, so it has no model.
 export const getDepartments = (): DepartmentInfo[] => {
-  const active: Partial<Record<Department, boolean>> = { build: true, review: true, delivery: GITHUB_REPO !== "" };
+  const active: Partial<Record<Department, boolean>> = {
+    research: true, product: true, architecture: true, build: true, review: true, delivery: GITHUB_REPO !== "",
+  };
   return (Object.keys(DEPARTMENTS) as Department[]).map((department) => {
     const info = { department, active: active[department] ?? false };
     if (department === "delivery") return info;

@@ -4,13 +4,19 @@ import type { Observable } from 'rxjs';
 import type {
   DepartmentInfo,
   OfficeStats,
-  SpecArtifact,
   Task,
   TaskDetails,
   TaskSummary,
 } from './models';
 
-export type Brief = Pick<SpecArtifact, 'title' | 'description' | 'acceptanceCriteria'>;
+// What you hand in at reception. With research, you first get ideas to choose from.
+export interface Brief {
+  goal: string;
+  research: boolean;
+}
+
+// How to show a finished app: the real API serves its files, the demo has it as one page.
+export type Preview = { url: string } | { html: string };
 
 // Everything the dashboard asks the backend for. Two implementations: the real API, and the demo.
 export abstract class OfficeApi {
@@ -21,6 +27,9 @@ export abstract class OfficeApi {
   abstract stats(): Observable<OfficeStats>;
   abstract create(brief: Brief): Observable<Task>;
   abstract retry(id: string): Observable<Task>;
+  abstract chooseIdea(id: string, index: number): Observable<Task>;
+  abstract answerSpec(id: string, changes?: string): Observable<Task>;
+  abstract preview(id: string): Preview | null;
 }
 
 // /api goes through Angular's dev proxy (proxy.conf.json), so the API needs no CORS.
@@ -46,5 +55,14 @@ export class HttpOfficeApi extends OfficeApi {
   }
   retry(id: string) {
     return this.http.post<Task>(`/api/tasks/${id}/retry`, {});
+  }
+  chooseIdea(id: string, index: number) {
+    return this.http.post<Task>(`/api/tasks/${id}/idea`, { index });
+  }
+  answerSpec(id: string, changes?: string) {
+    return this.http.post<Task>(`/api/tasks/${id}/spec`, changes ? { changes } : {});
+  }
+  preview(id: string) {
+    return { url: `/api/tasks/${id}/app/index.html` };
   }
 }

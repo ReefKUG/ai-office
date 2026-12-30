@@ -1,5 +1,13 @@
-import type { CodeArtifact, ReviewArtifact, SpecArtifact } from "../../docs/office-contracts.js";
+import type {
+  CodeArtifact,
+  CodeFile,
+  DesignArtifact,
+  ReviewArtifact,
+  SpecArtifact,
+} from "../../docs/office-contracts.js";
+import { APP_RULES } from "./app-rules.js";
 import { lastCodeBlock } from "./code-block.js";
+import { FILE_FORMAT, parseFiles, printFiles, ReplyError } from "./reply.js";
 
 // Pure prompt builder — the orchestrator resolves artifact IDs and passes in only
 // the objects this prompt needs, per the "reference by ID, never embed" rule.
@@ -10,58 +18,78 @@ export interface Revision {
   review: ReviewArtifact;
 }
 
-// The sandbox runs one file with no npm packages, so both departments agree on that shape.
-const CODE_RULES = [
+export const MODULE_FILE = "code.ts";
+
+const MODULE_RULES = [
   `Write one self-contained TypeScript module (Node.js 22, ESM). No npm packages.`,
   `Use named exports for everything the spec asks for.`,
 ];
 
-export const buildDevPrompt = (spec: SpecArtifact, revision?: Revision): string => {
-  const criteria = spec.acceptanceCriteria.map((c) => `- ${c}`).join("\n");
+const describeDesign = (design: DesignArtifact): string[] => [
+  ``,
+  `The architecture department's plan. Follow it:`,
+  design.summary,
+  ...design.files.map((f) => `- ${f.path}: ${f.purpose}`),
+  ...design.decisions.map((d) => `- ${d}`),
+];
 
-  if (!revision) {
-    return [
-      `You are the build department. Write code that satisfies this spec.`,
-      `Title: ${spec.title}`,
-      `Description: ${spec.description}`,
-      `Acceptance criteria:`,
-      criteria,
-      ``,
-      ...CODE_RULES,
-      `Respond with only the code, no explanation.`,
-    ].join("\n");
-  }
-
+export const buildDevPrompt = (spec: SpecArtifact, design?: DesignArtifact, revision?: Revision): string => {
+  const app = spec.kind === "app";
   return [
-    `You are the build department. Revise your code to address QA feedback.`,
+    revision
+      ? `You are the build department. Revise your code to address QA feedback.`
+      : `You are the build department. Write code that satisfies this spec.`,
     `Title: ${spec.title}`,
     `Description: ${spec.description}`,
     `Acceptance criteria:`,
-    criteria,
+    ...spec.acceptanceCriteria.map((c) => `- ${c}`),
+    ...(design ? describeDesign(design) : []),
     ``,
-    `Your previous code:`,
-    "```",
-    revision.code.code,
-    "```",
-    ``,
-    `QA feedback on it:`,
-    revision.review.feedback,
-    ``,
-    `Fix what QA reported and keep everything that already works.`,
-    ...CODE_RULES,
-    `Respond with only the full revised code, no explanation.`,
+    ...(revision
+      ? [
+          `Your previous code:`,
+          app ? printFiles(revision.code.files) : `\`\`\`\n${revision.code.files[0]?.content}\n\`\`\``,
+          ``,
+          `QA feedback on it:`,
+          revision.review.feedback,
+          ``,
+          `Fix what QA reported and keep everything that already works.`,
+        ]
+      : []),
+    ...(app
+      ? [
+          `Rules:`,
+          ...APP_RULES.map((rule) => `- ${rule}`),
+          ``,
+          ...FILE_FORMAT,
+          revision
+            ? `Send only the files you change, each one in full. The others stay as they are.`
+            : `Send every file. Respond with only the files, no explanation.`,
+        ]
+      : [
+          ...MODULE_RULES,
+          `Respond with only the ${revision ? "full revised " : ""}code, no explanation.`,
+        ]),
   ].join("\n");
 };
 
+// A revision holds only the changed files, which saves most of its output tokens.
+const mergeFiles = (before: CodeFile[], changed: CodeFile[]): CodeFile[] => {
+  const files = new Map([...before, ...changed].map((f) => [f.path, f]));
+  return [...files.values()];
+};
+
 export const toCodeArtifact = (
-  specId: string,
+  spec: Pick<SpecArtifact, "id" | "kind">,
   revision: number,
   text: string,
-  previousReviewId?: string,
-): Omit<CodeArtifact, "id"> => ({
-  type: "code",
-  specId,
-  revision,
-  previousReviewId,
-  code: lastCodeBlock(text) ?? text.trim(),
-});
+  previous?: Revision,
+): Omit<CodeArtifact, "id"> => {
+  const base = { type: "code" as const, specId: spec.id, revision, previousReviewId: previous?.review.id };
+  if (spec.kind === "module") {
+    return { ...base, files: [{ path: MODULE_FILE, content: lastCodeBlock(text) ?? text.trim() }] };
+  }
+  const written = parseFiles(text);
+  if (!written.length) throw new ReplyError("Build's reply had no complete files in it");
+  return { ...base, files: mergeFiles(previous?.code.files ?? [], written) };
+};

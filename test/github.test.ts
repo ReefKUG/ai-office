@@ -68,8 +68,8 @@ describe("buildPullRequest", () => {
   const build = (title: string) =>
     buildPullRequest(
       { id: "cmy33uths0001abc", specId: "s", status: "DELIVERING", loop: 2, totalCostUsd: 0.0093 },
-      { id: "s", type: "spec", title, description: "D", acceptanceCriteria: ["C1"] },
-      { id: "c", type: "code", specId: "s", revision: 2, code: "code" },
+      { id: "s", type: "spec", title, description: "D", acceptanceCriteria: ["C1"], kind: "module" as const },
+      { id: "c", type: "code", specId: "s", revision: 2, files: [{ path: "code.ts", content: "code" }] },
       { id: "r", type: "review", specId: "s", codeId: "c", passed: true, feedback: "ok", tests: "tests" },
     );
 

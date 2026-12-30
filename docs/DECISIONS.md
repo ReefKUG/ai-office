@@ -153,6 +153,23 @@ they pass. On failure, Build gets the real test output as feedback.
   tested. If statuses change faster than people walk, the stops queue up and none is skipped.
 - **It only animates while something moves**: an idle office draws no frames.
 
+## Whole apps, not single functions
+
+- **Plain HTML, CSS and JavaScript**: no build step, so an app opens in a browser as is, and in the
+  sandbox without a network.
+- **Rules apart from the screen**: `logic.js` never touches the page, so Review's tests run in Node.
+  The screen itself isn't tested automatically: Review reads it, and a person opens it.
+- **Free checks first**: missing files and links to the internet are found without a model. In Docker,
+  all scripts are linked before the tests, which catches imports of things that don't exist.
+- **A revision sends only changed files**, which saves most of its output tokens.
+- **Files between markers, not JSON**: code inside JSON needs escaping, which costs tokens and breaks.
+- **An unusable reply is still paid for**, so its cost is saved before the step is retried.
+- **The finished app is untrusted**: it is served with a CSP sandbox, so it has no origin of its own and
+  can't reach the API, the dashboard or the internet.
+- **Research uses Google Search through Gemini**: one call that brings its sources. Each query counts at
+  the full $0.014, although the first 5,000 a month are free. Google asks to show its search
+  suggestions, so the dashboard does.
+
 ## Operational notes
 
 Provider quirks hit while wiring up all four SDKs:

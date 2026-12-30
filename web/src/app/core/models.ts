@@ -24,22 +24,22 @@ export const DEPARTMENTS: DepartmentProfile[] = [
     id: 'research',
     name: 'Research',
     color: '#5b8dd6',
-    job: 'Follows the media and suggests ideas worth building.',
-    closed: 'This room is empty for now. Research moves in during Phase 4.',
+    job: 'Searches the web for what people need now, and suggests three products. You pick one.',
+    closed: 'Research is closed.',
   },
   {
     id: 'product',
     name: 'Product',
     color: '#c77dba',
-    job: 'Turns an idea into a spec with acceptance criteria.',
-    closed: 'This room is empty for now. Until Product moves in, you write the brief yourself.',
+    job: 'Turns the idea into a spec with rules that can be checked. You approve it before anything is built.',
+    closed: 'Product is closed.',
   },
   {
     id: 'architecture',
     name: 'Architecture',
     color: '#4fa79a',
-    job: 'Decides how the system fits together before anyone writes code.',
-    closed: 'This room is empty for now. Architecture moves in during Phase 4.',
+    job: 'Plans the files and functions, so Build can write without guessing.',
+    closed: 'Architecture is closed.',
   },
   {
     id: 'build',
@@ -52,7 +52,7 @@ export const DEPARTMENTS: DepartmentProfile[] = [
     id: 'review',
     name: 'Review',
     color: '#8c86ea',
-    job: 'Checks the code against the brief and runs tests in Docker. Always a different provider than Build.',
+    job: 'Checks the code against the spec and runs tests in Docker. Always a different provider than Build.',
     closed: 'Review is closed.',
   },
   {
@@ -70,13 +70,18 @@ export const profileOf = (id: string): DepartmentProfile | undefined =>
 // Same number as BUDGET_CAP_USD in src/config.ts. The API doesn't expose it yet.
 export const BUDGET_CAP_USD = 1;
 
-export type Tone = 'working' | 'done' | 'failed' | 'stuck';
+export type Tone = 'working' | 'waiting' | 'done' | 'failed' | 'stuck';
 
 export const isFinished = (task: TaskSummary): boolean =>
   task.status === 'PASSED' || task.status.startsWith('FAILED');
 
+// The task stands still until you answer.
+export const needsAnswer = (task: TaskSummary): boolean =>
+  task.status === 'CHOOSING_IDEA' || task.status === 'APPROVING_SPEC';
+
 export const toneOf = (task: TaskSummary): Tone => {
   if (task.error) return 'stuck';
+  if (needsAnswer(task)) return 'waiting';
   if (task.status === 'PASSED') return 'done';
   return isFinished(task) ? 'failed' : 'working';
 };
@@ -84,6 +89,16 @@ export const toneOf = (task: TaskSummary): Tone => {
 export const statusText = (task: TaskSummary): string => {
   if (task.error) return 'Stuck, needs a retry';
   switch (task.status) {
+    case 'RESEARCHING':
+      return 'Searching for ideas';
+    case 'CHOOSING_IDEA':
+      return 'Pick an idea';
+    case 'SPECIFYING':
+      return task.specNote ? 'Changing the spec' : 'Writing the spec';
+    case 'APPROVING_SPEC':
+      return 'Approve the spec';
+    case 'DESIGNING':
+      return 'Planning the app';
     case 'BUILDING':
       return task.loop > 0 ? `Fixing the code, round ${task.loop + 1}` : 'Writing the code';
     case 'REVIEWING':

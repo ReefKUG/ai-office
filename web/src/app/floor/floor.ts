@@ -1,5 +1,5 @@
 import { Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
-import { statusText, type TaskSummary, type Tone, toneOf } from '../core/models';
+import { needsAnswer, statusText, type TaskSummary, type Tone, toneOf } from '../core/models';
 import { OfficeStore } from '../core/office-store';
 import { FloorSim, type Walker } from './floor-sim';
 import { type Face, polygon, project, shade } from './iso';
@@ -141,7 +141,7 @@ export class Floor {
         const shown = stuck ?? tasks[0];
         if (!shown) continue;
         const more = tasks.length > 1 ? ` (+${tasks.length - 1})` : '';
-        add(walker.id, statusText(shown) + more, walker.x, walker.y, 60, toneOf(shown));
+        add(walker.id, (needsAnswer(shown) ? `You: ${statusText(shown).toLowerCase()}` : statusText(shown)) + more, walker.x, walker.y, 60, toneOf(shown));
       }
     }
 
@@ -218,7 +218,8 @@ export class Floor {
     return [...this.sim.walkers.values()].map((walker) => {
       const p = project(walker.x, walker.y);
       const walking = walker.route.length > 0;
-      const working = walker.id !== 'you' && (this.workAt().get(walker.id) ?? []).some((t) => !t.error);
+      const working =
+        walker.id !== 'you' && (this.workAt().get(walker.id) ?? []).some((t) => !t.error && !needsAnswer(t));
       return {
         id: `person-${walker.id}`,
         depth: walker.x + walker.y,

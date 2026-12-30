@@ -6,6 +6,7 @@ dl { display: flex; flex-wrap: wrap; gap: 6px 28px; margin-left: auto; }
 dt { font-size: 13px; color: var(--dim); line-height: 1.3; }
 dd { font-size: 16px; font-weight: 600; line-height: 1.3; }
 .bad dd { color: var(--failed); }
+.waits dd { color: var(--lamp); }
 
 main { display: grid; grid-template-columns: minmax(0, 1fr) 380px; min-height: 0; }
 .scene { position: relative; min-height: 0; padding: 8px; }

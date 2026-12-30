@@ -1,5 +1,6 @@
 import type { CodeArtifact, ReviewArtifact, SpecArtifact, Task } from "../../docs/office-contracts.js";
 import type { PullRequestInput } from "../github.js";
+import { testedFile } from "./qa.js";
 
 // Delivery needs no LLM: everything a PR says is already in the artifacts, so it costs $0.
 export const buildPullRequest = (
@@ -14,9 +15,10 @@ export const buildPullRequest = (
   const name = `${slug}-${task.id.slice(-6)}`;
   const title = spec.title.replace(/\s+/g, " ").trim().slice(0, 100);
 
-  const files: Record<string, string> = { [`tasks/${name}/code.ts`]: `${code.code}\n` };
-  // Same file names as in the sandbox, so the tests' import of "./code.ts" still works.
-  if (review.tests) files[`tasks/${name}/code.test.ts`] = `${review.tests}\n`;
+  const folder = spec.kind === "app" ? "apps" : "tasks";
+  const files = Object.fromEntries(code.files.map((f) => [`${folder}/${name}/${f.path}`, `${f.content}\n`]));
+  // Same file names as in the sandbox, so the tests' import still works.
+  if (review.tests) files[`${folder}/${name}/${testedFile(spec).tests}`] = `${review.tests}\n`;
 
   return {
     branch: `office/${name}`,

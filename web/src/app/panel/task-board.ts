@@ -1,5 +1,5 @@
 import { Component, computed, inject } from '@angular/core';
-import { isFinished, statusText, type TaskSummary, toneOf, usd } from '../core/models';
+import { isFinished, needsAnswer, statusText, type TaskSummary, toneOf, usd } from '../core/models';
 import { OfficeStore } from '../core/office-store';
 
 @Component({
@@ -14,7 +14,7 @@ import { OfficeStore } from '../core/office-store';
             @for (task of group.tasks; track task.id) {
               <li>
                 <button type="button" [attr.data-tone]="toneOf(task)" (click)="store.select({ kind: 'task', id: task.id })">
-                  <span class="title">{{ task.title }}</span>
+                  <span class="title" dir="auto">{{ task.title }}</span>
                   <span class="num">{{ usd(task.totalCostUsd) }}</span>
                   <span class="status">{{ statusText(task) }}</span>
                 </button>
@@ -58,8 +58,8 @@ export class TaskBoard {
     const tasks = this.store.tasks();
     const pick = (test: (t: TaskSummary) => boolean) => tasks.filter(test);
     return [
-      { title: 'Needs you', tasks: pick((t) => !!t.error) },
-      { title: 'On the floor', tasks: pick((t) => !t.error && !isFinished(t)) },
+      { title: 'Needs you', tasks: pick((t) => !!t.error || needsAnswer(t)) },
+      { title: 'On the floor', tasks: pick((t) => !t.error && !needsAnswer(t) && !isFinished(t)) },
       { title: 'In the archive', tasks: pick((t) => !t.error && isFinished(t)) },
     ].filter((group) => group.tasks.length > 0);
   });

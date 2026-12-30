@@ -1,0 +1,35 @@
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: #12302b; background: #eaf3ee; }
+header { background: #0f6b57; color: #fff; padding: 24px max(20px, calc(50vw - 460px)); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 24px; }
+h1 { margin: 0; font-size: 30px; }
+h2 { margin: 0 0 10px; font-size: 19px; }
+header p, ul { margin: 0; padding: 0; }
+ul { list-style: none; }
+main { max-width: 960px; margin: 24px auto; padding: 0 20px; display: grid; gap: 28px; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+.result { grid-column: 1 / -1; background: #fff; border-radius: 10px; padding: 18px 20px; }
+.result li { font-size: 19px; }
+.money { font-variant-numeric: tabular-nums; font-weight: 700; }
+li { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid #c4d9cf; }
+li:last-child { border: 0; }
+li > :first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#people li { justify-content: space-between; }
+#people li > :first-child { flex: none; }
+small { display: block; color: #44645c; }
+form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; align-items: end; }
+#person-form { grid-template-columns: 1fr auto; }
+#expense-form label:first-child, fieldset, .error { grid-column: 1 / -1; }
+label { font-weight: 600; }
+input:not([type="checkbox"]), select { display: block; width: 100%; min-height: 44px; margin-top: 4px; padding: 8px 10px; font: inherit; border: 1px solid #6c8f84; border-radius: 6px; background: #fff; }
+fieldset { border: 0; padding: 0; margin: 0; }
+legend { font-weight: 600; padding: 0; }
+#shared-by { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+#shared-by label { font-weight: 400; display: flex; gap: 6px; align-items: center; min-height: 32px; }
+button { font: inherit; font-weight: 600; min-height: 44px; padding: 8px 14px; border: 1px solid #6c8f84; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
+li button { min-height: 34px; padding: 3px 10px; font-size: 14px; }
+button.main { background: #0f6b57; border-color: #0f6b57; color: #fff; }
+button:disabled { opacity: 0.45; cursor: default; }
+:focus-visible { outline: 3px solid #e39b2d; outline-offset: 2px; }
+.error { margin: 0; color: #a02c1c; font-weight: 600; }
+.error:empty { display: none; }
+@media (max-width: 720px) { main { grid-template-columns: minmax(0, 1fr); } }
